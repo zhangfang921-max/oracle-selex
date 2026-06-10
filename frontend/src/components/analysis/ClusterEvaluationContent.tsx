@@ -37,7 +37,7 @@ export function ClusterEvaluationContent({
   onMaxVisibleClustersChange,
 }: ClusterEvaluationContentProps) {
   const [dimMethod, setDimMethod] = useState<'tsne' | 'pca' | 'umap'>('tsne')
-  const [shapeMode, setShapeMode] = useState<'auto' | 'circle'>('auto')
+  const [shapeMode, setShapeMode] = useState<'auto' | 'circle'>('circle')
 
   const effectiveFeatureMode = useMemo(() => {
     if (!featureMode || featureMode === 'n/a') return undefined
