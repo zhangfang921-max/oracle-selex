@@ -78,7 +78,7 @@ function runForceSimulation(
   const alpha_decay = 1 / (iterations + 1)
   const repulsionStrength = 1200
   const attractionStrength = 0.008
-  const gravityStrength = 0.015
+  const gravityStrength = 0.03
   const maxSpeed = 8
 
   for (let iter = 0; iter < iterations; iter++) {
