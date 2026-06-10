@@ -130,7 +130,15 @@ export function ClusterEvaluationContent({
               {maxVisibleClusters <= 0 ? `All (${data.length})` : `${maxVisibleClusters}/${data.length}`}
             </span>
             <span className="text-[10px] rounded px-1.5 py-0.5" style={{ background: 'color-mix(in oklch, var(--primary) 8%, transparent)', color: 'var(--primary)' }}>
-              Feature: k-mer ({effectiveFeatureMode === 'structure-profile' ? 'structure-profile' : effectiveFeatureMode || '4-mer'})
+              {(() => {
+                const fm = effectiveFeatureMode
+                if (fm === 'structure-profile') return '特征: 结构轮廓 (48-dim)'
+                if (fm === 'kmer') return '特征: k-mer'
+                if (fm === 'hybrid') return '特征: k-mer + 结构混合'
+                if (fm === 'levenshtein') return '方法: Levenshtein 编辑距离'
+                if (fm === 'dot-bracket') return '方法: dot-bracket 结构匹配'
+                return '特征: k-mer (4-mer)'
+              })()}
             </span>
           </div>
           <div style={{ display: dimMethod === 'tsne' ? 'block' : 'none' }}>

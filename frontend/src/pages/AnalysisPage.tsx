@@ -443,7 +443,7 @@ export default function AnalysisPage() {
           quality: 'n/a',
           numClusters: result.length,
           kmerSize: 0,
-          featureMode: 'n/a',
+          featureMode: clusterMode === 'sequence' ? 'levenshtein' : 'dot-bracket',
           variableLen: 0,
         })
 
