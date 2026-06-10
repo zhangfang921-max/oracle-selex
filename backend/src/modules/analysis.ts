@@ -505,7 +505,7 @@ analysisRouter.post('/distance_matrix', async (req: Request, res: Response) => {
 
 // Optimal clustering (ML-based: auto-selects best algorithm and K)
 analysisRouter.post('/optimal_cluster', async (req: Request, res: Response) => {
-  const { sequences, method, maxClusters, forwardPrimer, reversePrimer, structuralScores, featureMode, doPermutationTest, nPermutations } = req.body
+  const { sequences, method, maxClusters, forwardPrimer, reversePrimer, structuralScores, featureMode, doPermutationTest, nPermutations, selectionCriterion } = req.body
 
   if (!sequences || !Array.isArray(sequences) || sequences.length < 3) {
     res.status(400).json({ success: false, message: 'At least 3 sequences required' })
@@ -525,6 +525,7 @@ analysisRouter.post('/optimal_cluster', async (req: Request, res: Response) => {
         featureMode: featureMode || 'auto',
         doPermutationTest: doPermutationTest || false,
         nPermutations: nPermutations || 200,
+        ...(selectionCriterion ? { selectionCriterion } : {}),
         ...(forwardPrimer ? { forwardPrimer } : {}),
         ...(reversePrimer ? { reversePrimer } : {}),
         ...(structuralScores ? { structuralScores } : {}),
