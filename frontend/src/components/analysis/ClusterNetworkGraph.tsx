@@ -457,7 +457,7 @@ export function ClusterNetworkGraph({
                   const r = Math.round(180 + t * 75)
                   const g = Math.round(120 + t * 80)
                   const bl = Math.round(200 - t * 150)
-                  const opacity = 0.15 + t * 0.25
+                  const opacity = 0.25 + t * 0.35
                   return (
                     <line key={`e-${i}`}
                       x1={a.x} y1={a.y} x2={b.x} y2={b.y}
@@ -505,8 +505,8 @@ export function ClusterNetworkGraph({
                   })
                   return hulls.map(h => (
                     <polygon key={`hull-${h.cid}`} points={h.points}
-                      fill={h.color} fillOpacity={0.08} stroke={h.color} strokeWidth={1.5} strokeOpacity={0.3}
-                      strokeDasharray="6 3" />
+                      fill={h.color} fillOpacity={0.12} stroke={h.color} strokeWidth={2} strokeOpacity={0.5}
+                      strokeDasharray="8 4" />
                   ))
                 })()}
 
