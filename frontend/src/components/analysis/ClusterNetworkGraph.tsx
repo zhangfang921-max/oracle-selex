@@ -78,7 +78,7 @@ function runForceSimulation(
   const alpha_decay = 1 / (iterations + 1)
   const repulsionStrength = 1200
   const attractionStrength = 0.008
-  const gravityStrength = 0.005
+  const gravityStrength = 0.01
   const maxSpeed = 8
 
   for (let iter = 0; iter < iterations; iter++) {
@@ -451,6 +451,50 @@ export function ClusterNetworkGraph({
                     />
                   )
                 })}
+
+                {/* Cluster boundaries — convex hull around each cluster */}
+                {network && simPositions && (() => {
+                  const hulls: { cid: number; points: string; color: string }[] = []
+                  const clusterNodes = new Map<number, { x: number; y: number }[]>()
+                  network.nodes.forEach(n => {
+                    const p = simPositions.get(n.id)
+                    if (p) {
+                      if (!clusterNodes.has(n.clusterId)) clusterNodes.set(n.clusterId, [])
+                      clusterNodes.get(n.clusterId)!.push(p)
+                    }
+                  })
+                  clusterNodes.forEach((pts, cid) => {
+                    if (pts.length < 3) return
+                    // Monotone chain convex hull
+                    const sorted = [...pts].sort((a, b) => a.x - b.x || a.y - b.y)
+                    const cross = (o: any, a: any, b: any) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+                    const lower: typeof sorted = []
+                    for (const p of sorted) {
+                      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop()
+                      lower.push(p)
+                    }
+                    const upper: typeof sorted = []
+                    for (let i = sorted.length - 1; i >= 0; i--) {
+                      const p = sorted[i]
+                      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop()
+                      upper.push(p)
+                    }
+                    lower.pop(); upper.pop()
+                    const hull = lower.concat(upper)
+                    if (hull.length >= 3) {
+                      hulls.push({
+                        cid,
+                        points: hull.map(p => `${p.x},${p.y}`).join(' '),
+                        color: getClusterColor(cid),
+                      })
+                    }
+                  })
+                  return hulls.map(h => (
+                    <polygon key={`hull-${h.cid}`} points={h.points}
+                      fill={h.color} fillOpacity={0.08} stroke={h.color} strokeWidth={1.5} strokeOpacity={0.3}
+                      strokeDasharray="6 3" />
+                  ))
+                })()}
 
                 {/* Nodes (on top, semi-transparent so edges show at boundaries) */}
                 {network.nodes.map((node) => {
