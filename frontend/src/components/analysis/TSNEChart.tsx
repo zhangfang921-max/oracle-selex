@@ -312,7 +312,7 @@ export function TSNEChart({ data, maxVisibleClusters: externalMaxClusters, featu
                   t-SNE Sequence Cluster Map
                 </p>
                 <p className="text-xs text-muted-foreground" style={{ maxWidth: 400 }}>
-                  Project all {data.reduce((s, c) => s + c.size, 0)} sequences into 2D space using k-mer frequency features.
+                  Project all {data.reduce((s, c) => s + c.size, 0)} sequences into 2D space using {featureMode === 'structure-profile' ? 'structure profile vectors (48-dim dot-bracket features)' : 'k-mer frequency features'}.
                   Each point is colored and shaped by cluster — nearby points share sequence similarity.
                 </p>
                 <p className="text-xs" style={{ marginTop: 6, color: 'var(--muted-foreground)', opacity: 0.75 }}>

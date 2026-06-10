@@ -446,22 +446,18 @@ export function ClusterNetworkGraph({
                 {/* Background */}
                 <rect width={svgW} height={svgH} fill="var(--background)" />
 
-                {/* Edges — color-coded by similarity (warm=high, cool=low) */}
+                {/* Edges — thin dark lines for clarity */}
                 {network.edges.map((edge, i) => {
                   const a = simPositions.get(edge.source)
                   const b = simPositions.get(edge.target)
                   if (!a || !b) return null
-                  const w = edgeWidths.get(`${edge.source}-${edge.target}`) || 0.6
-                  const t = edge.similarity  // 0..1
-                  // Warm-cool gradient: high sim → orange, low sim → blue-gray
-                  const r = Math.round(180 + t * 75)
-                  const g = Math.round(120 + t * 80)
-                  const bl = Math.round(200 - t * 150)
-                  const opacity = 0.25 + t * 0.35
+                  const w = edgeWidths.get(`${edge.source}-${edge.target}`) || 0.4
+                  const t = edge.similarity
+                  const opacity = 0.12 + t * 0.2
                   return (
                     <line key={`e-${i}`}
                       x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                      stroke={`rgb(${r},${g},${bl})`} strokeWidth={w} opacity={opacity}
+                      stroke="#555" strokeWidth={w} opacity={opacity}
                     />
                   )
                 })}
