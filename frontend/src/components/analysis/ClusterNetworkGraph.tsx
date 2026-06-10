@@ -76,9 +76,9 @@ function runForceSimulation(
   })
 
   const alpha_decay = 1 / (iterations + 1)
-  const repulsionStrength = 800
-  const attractionStrength = 0.01
-  const gravityStrength = 0.03
+  const repulsionStrength = 1200
+  const attractionStrength = 0.008
+  const gravityStrength = 0.02
   const maxSpeed = 8
 
   for (let iter = 0; iter < iterations; iter++) {
@@ -239,9 +239,9 @@ export function ClusterNetworkGraph({
     const minC = Math.min(...counts, 1)
     const m = new Map<number, number>()
     network.nodes.forEach(n => {
-      // Log scale for radius: min 4, max 22
+      // Log scale for radius: min 3, max 14
       const frac = Math.log(n.count / minC + 1) / Math.log(maxC / minC + 2)
-      m.set(n.id, 4 + frac * 18)
+      m.set(n.id, 3 + frac * 11)
     })
     return m
   }, [network])
@@ -422,39 +422,39 @@ export function ClusterNetworkGraph({
                 {/* Background */}
                 <rect width={svgW} height={svgH} fill="var(--background)" />
 
-                {/* Nodes (drawn first, behind edges) */}
+                {/* Edges (drawn first, behind nodes) */}
+                {network.edges.map((edge, i) => {
+                  const a = simPositions.get(edge.source)
+                  const b = simPositions.get(edge.target)
+                  if (!a || !b) return null
+                  const w = edgeWidths.get(`${edge.source}-${edge.target}`) || 0.6
+                  return (
+                    <line key={`e-${i}`}
+                      x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+                      stroke="var(--muted-foreground)" strokeWidth={w} opacity={0.22}
+                    />
+                  )
+                })}
+
+                {/* Nodes (on top, semi-transparent so edges show at boundaries) */}
                 {network.nodes.map((node) => {
                   const pos = simPositions.get(node.id)
                   if (!pos) return null
-                  const r = nodeRadii.get(node.id) || 8
+                  const r = nodeRadii.get(node.id) || 6
                   const color = getClusterColor(node.clusterId)
                   return (
                     <g key={`n-${node.id}`}>
                       <circle cx={pos.x} cy={pos.y} r={r}
-                        fill={color} fillOpacity={0.80}
-                        stroke="rgba(255,255,255,0.5)" strokeWidth={1.0} />
-                      {r > 10 && (
-                        <text x={pos.x} y={pos.y + r + 11} textAnchor="middle"
-                          style={{ fontSize: Math.max(8, r * 0.65), fill: 'var(--muted-foreground)', fontWeight: 600 }}>
+                        fill={color} fillOpacity={0.72}
+                        stroke="rgba(255,255,255,0.4)" strokeWidth={0.8} />
+                      {r > 8 && (
+                        <text x={pos.x} y={pos.y + r + 9} textAnchor="middle"
+                          style={{ fontSize: Math.max(7, r * 0.6), fill: 'var(--muted-foreground)', fontWeight: 600 }}>
                           C#{node.clusterId}
                         </text>
                       )}
                       <title>{`Cluster #${node.clusterId} | ${node.count} reads\n${node.sequence}`}</title>
                     </g>
-                  )
-                })}
-
-                {/* Edges (drawn on top, visible between/over node boundaries) */}
-                {network.edges.map((edge, i) => {
-                  const a = simPositions.get(edge.source)
-                  const b = simPositions.get(edge.target)
-                  if (!a || !b) return null
-                  const w = edgeWidths.get(`${edge.source}-${edge.target}`) || 0.8
-                  return (
-                    <line key={`e-${i}`}
-                      x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                      stroke="var(--muted-foreground)" strokeWidth={w} opacity={0.30}
-                    />
                   )
                 })}
               </svg>

@@ -142,13 +142,13 @@ export function ClusterEvaluationContent({
             </span>
           </div>
           <div style={{ display: dimMethod === 'tsne' ? 'block' : 'none' }}>
-            <TSNEChart data={filteredData} maxVisibleClusters={0} featureMode={effectiveFeatureMode} shapeMode={shapeMode} />
+            <TSNEChart data={data} maxVisibleClusters={maxVisibleClusters} featureMode={effectiveFeatureMode} shapeMode={shapeMode} />
           </div>
           <div style={{ display: dimMethod === 'pca' ? 'block' : 'none' }}>
-            <PCAChart data={filteredData} maxVisibleClusters={0} featureMode={effectiveFeatureMode} shapeMode={shapeMode} />
+            <PCAChart data={data} maxVisibleClusters={maxVisibleClusters} featureMode={effectiveFeatureMode} shapeMode={shapeMode} />
           </div>
           <div style={{ display: dimMethod === 'umap' ? 'block' : 'none' }}>
-            <UMAPChart data={filteredData} maxVisibleClusters={0} featureMode={effectiveFeatureMode} shapeMode={shapeMode} />
+            <UMAPChart data={data} maxVisibleClusters={maxVisibleClusters} featureMode={effectiveFeatureMode} shapeMode={shapeMode} />
           </div>
         </div>
       </div>
