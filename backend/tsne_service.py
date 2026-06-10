@@ -684,7 +684,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
         coarse_ks.append(max_k)
 
     best_labels = None
-    best_score = -1
+    best_score = -float('inf')
     best_method = ''
     best_k = 0
 
@@ -703,7 +703,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
             if m == 'hierarchical':
                 # Only use average linkage (fastest, works with precomputed)
                 coarse_best_k = 2
-                coarse_best_score = -1
+                coarse_best_score = -float('inf')
                 for num_k in coarse_ks:
                     agg = AgglomerativeClustering(
                         n_clusters=num_k, metric='precomputed', linkage='average'
