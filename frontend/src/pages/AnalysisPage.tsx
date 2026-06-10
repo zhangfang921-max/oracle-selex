@@ -990,6 +990,7 @@ export default function AnalysisPage() {
                   silhouetteScore={clusterMeta?.silhouetteScore ?? -1}
                   quality={clusterMeta?.quality ?? 'n/a'}
                   permutation={clusterMeta?.permutation}
+                  featureMode={clusterMeta?.featureMode}
                 />
 
                 {/* Approach B: Network Graph */}

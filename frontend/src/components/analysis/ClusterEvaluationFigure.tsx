@@ -50,6 +50,7 @@ interface ClusterEvalFigureProps {
   quality: string
   permutation?: PermutationData
   maxVisibleClusters?: number
+  featureMode?: string
 }
 
 /* ─── quality helpers ──────────────────────────────────────────── */
@@ -93,11 +94,14 @@ export function ClusterEvaluationFigure({
   silhouetteScore,
   quality,
   permutation,
+  featureMode,
   maxVisibleClusters: extMax,
 }: ClusterEvalFigureProps) {
   const [points, setPoints] = useState<UMAPPoint[]>([])
   const [loading, setLoading] = useState(false)
   const [computed, setComputed] = useState(false)
+
+  const fm = featureMode || 'structure-profile'  // default for backward compat
   const [error, setError] = useState<string | null>(null)
   const chartRef = useRef<HTMLDivElement>(null)
 
@@ -122,7 +126,7 @@ export function ClusterEvaluationFigure({
       const resp = await fetch('/api/analysis/umap', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sequences, clusterIds, featureMode: 'structure-profile' }),
+        body: JSON.stringify({ sequences, clusterIds, featureMode: fm }),
       })
       if (!resp.ok) { const err = await resp.json(); throw new Error(err.message || 'UMAP failed') }
       const result = await resp.json()
@@ -215,7 +219,7 @@ export function ClusterEvaluationFigure({
           </span>
           {computed && (
             <span className="text-xs text-muted-foreground">
-              {visiblePoints} seq · {visibleClusters} clusters · Structure-profile UMAP
+              {visiblePoints} seq · {visibleClusters} clusters · {fm === 'structure-profile' ? 'Structure-profile' : fm === 'kmer' ? 'K-mer' : fm} UMAP
             </span>
           )}
         </div>

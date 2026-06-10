@@ -947,13 +947,22 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
     label_map = {old: new + 1 for new, old in enumerate(sorted_labels)}
     final_ids = [label_map[int(l)] for l in best_labels]
 
-    # Determine quality label (unified 3-level: strong / moderate / weak)
-    if best_score >= 0.5:
-        quality = 'strong'
-    elif best_score >= 0.25:
-        quality = 'moderate'
-    else:
-        quality = 'weak'
+    # Determine quality label
+    # Silhouette [-1,1]: strong≥0.5, moderate≥0.25
+    # Davies-Bouldin [0,inf): -DB [-inf,0]: strong> -1, moderate> -2
+    # Calinski-Harabasz [0,inf): strong> 10, moderate> 5 (dataset-dependent)
+    if selection_criterion == 'davies_bouldin':
+        if best_score > -1.0: quality = 'strong'
+        elif best_score > -2.0: quality = 'moderate'
+        else: quality = 'weak'
+    elif selection_criterion == 'calinski_harabasz':
+        if best_score > 10: quality = 'strong'
+        elif best_score > 5: quality = 'moderate'
+        else: quality = 'weak'
+    else:  # silhouette
+        if best_score >= 0.5: quality = 'strong'
+        elif best_score >= 0.25: quality = 'moderate'
+        else: quality = 'weak'
 
     print(f'[OptimalCluster] Best: method={best_method}, K={best_k}, silhouette={best_score:.4f}, quality={quality}, features={fm}', flush=True)
 
