@@ -331,9 +331,9 @@ export function ClusterEvaluationFigure({
             {/* Panel (a): UMAP scatter */}
             <div className="border border-border rounded-lg overflow-hidden" style={{ marginBottom: 12 }}>
               <div className="border-b border-border bg-muted/20" style={{ padding: '8px 14px' }}>
-                <span className="text-xs font-semibold">(a) Structure-Profile UMAP</span>
+                <span className="text-xs font-semibold">(a) {fm === 'structure-profile' ? 'Structure-Profile' : fm === 'kmer' ? 'K-mer' : fm} UMAP</span>
                 <span className="text-[10px] rounded px-1.5 py-0.5 ml-2" style={{ background: 'oklch(0.65 0.18 155 / 0.12)', color: 'oklch(0.65 0.18 155)' }}>
-                  48-dim dot-bracket features
+                  {fm === 'structure-profile' ? '48-dim dot-bracket features' : fm === 'kmer' ? 'k-mer frequency vectors' : fm}
                 </span>
                 <span className="text-xs text-muted-foreground ml-2">· {visiblePoints} sequences · {visibleClusters} clusters</span>
               </div>
@@ -517,14 +517,14 @@ export function ClusterEvaluationFigure({
             {/* Figure caption */}
             <div className="rounded-lg border border-border/50 bg-muted/5" style={{ padding: '10px 14px', marginTop: 12 }}>
               <p className="text-xs font-semibold" style={{ marginBottom: 4 }}>
-                Fig. Cluster evaluation via structure-profile UMAP and permutation test.
+                Fig. Cluster evaluation via {fm === 'structure-profile' ? 'structure-profile' : fm === 'kmer' ? 'k-mer' : fm} UMAP and permutation test.
               </p>
               <p className="text-xs text-muted-foreground" style={{ lineHeight: 1.7 }}>
-                (a) UMAP projection of 48-dimensional structure profile vectors derived from RNA secondary structure dot-bracket annotations.
-                Points are colored by cluster assignment; proximity reflects structural similarity.
+                (a) UMAP projection of {fm === 'structure-profile' ? '48-dimensional structure profile vectors derived from RNA secondary structure dot-bracket annotations' : fm === 'kmer' ? 'k-mer frequency vectors encoding sequence composition' : fm}.
+                Points are colored by cluster assignment; proximity reflects {fm === 'structure-profile' ? 'structural' : 'sequence'} similarity.
                 (b) Permutation test results per cluster (1,000 random samplings). Green bars indicate significant clusters
                 (p&lt;{permutation?.threshold || 0.05}), gray bars indicate non-significant.
-                (c) Per-cluster silhouette scores from structure-profile features — higher values indicate better cluster cohesion.
+                (c) Per-cluster silhouette scores from {fm === 'structure-profile' ? 'structure-profile' : fm === 'kmer' ? 'k-mer' : fm} features — higher values indicate better cluster cohesion.
                 This represents the first application
                 of permutation-test-validated clustering to SELEX aptamer NGS data.
               </p>

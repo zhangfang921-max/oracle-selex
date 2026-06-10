@@ -265,7 +265,7 @@ export function ClusterNetworkGraph({
           <span className="text-sm font-semibold">Cluster Network Graph</span>
           <span className="text-xs font-medium rounded-full px-2 py-0.5"
             style={{ background: 'color-mix(in oklch, var(--primary) 12%, transparent)', color: 'var(--primary)' }}>
-            Structure-based
+            {featureMode === 'structure-profile' || featureMode === 'structure' ? 'Structure-based' : featureMode === 'kmer' ? 'K-mer based' : 'Similarity-based'}
           </span>
           {network && (
             <span className="text-xs text-muted-foreground">
@@ -343,12 +343,12 @@ export function ClusterNetworkGraph({
             <div>
               <p className="text-sm font-semibold">Cluster Network Graph</p>
               <p className="text-xs text-muted-foreground" style={{ maxWidth: 400, marginTop: 6 }}>
-                Force-directed network of aptamer sequences connected by structural similarity
-                (cosine similarity on 48-dim structure profile vectors).
-                Node size = abundance, node color = cluster, edge = structural similarity.
+                Force-directed network of aptamer sequences connected by {featureMode === 'structure-profile' ? 'structural' : 'sequence'} similarity
+                ({featureMode === 'structure-profile' ? 'cosine similarity on 48-dim structure profile vectors' : featureMode === 'kmer' ? 'cosine similarity on k-mer frequency vectors' : 'cosine similarity'}).
+                Node size = abundance, node color = cluster, edge = {featureMode === 'structure-profile' ? 'structural' : 'sequence'} similarity.
               </p>
               <p className="text-xs font-medium" style={{ marginTop: 8, color: 'oklch(0.65 0.18 155)' }}>
-                First permutation-test-validated SELEX clustering — visualized as structure network
+                First permutation-test-validated SELEX clustering — visualized as {featureMode === 'structure-profile' ? 'structure' : 'sequence'} network
               </p>
             </div>
             <button onClick={regenerate}
@@ -422,21 +422,7 @@ export function ClusterNetworkGraph({
                 {/* Background */}
                 <rect width={svgW} height={svgH} fill="var(--background)" />
 
-                {/* Edges */}
-                {network.edges.map((edge, i) => {
-                  const a = simPositions.get(edge.source)
-                  const b = simPositions.get(edge.target)
-                  if (!a || !b) return null
-                  const w = edgeWidths.get(`${edge.source}-${edge.target}`) || 0.8
-                  return (
-                    <line key={`e-${i}`}
-                      x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                      stroke="var(--muted-foreground)" strokeWidth={w} opacity={0.25}
-                    />
-                  )
-                })}
-
-                {/* Nodes */}
+                {/* Nodes (drawn first, behind edges) */}
                 {network.nodes.map((node) => {
                   const pos = simPositions.get(node.id)
                   if (!pos) return null
@@ -445,9 +431,8 @@ export function ClusterNetworkGraph({
                   return (
                     <g key={`n-${node.id}`}>
                       <circle cx={pos.x} cy={pos.y} r={r}
-                        fill={color} fillOpacity={0.88}
-                        stroke="rgba(255,255,255,0.6)" strokeWidth={1.2} />
-                      {/* Label only for larger nodes */}
+                        fill={color} fillOpacity={0.80}
+                        stroke="rgba(255,255,255,0.5)" strokeWidth={1.0} />
                       {r > 10 && (
                         <text x={pos.x} y={pos.y + r + 11} textAnchor="middle"
                           style={{ fontSize: Math.max(8, r * 0.65), fill: 'var(--muted-foreground)', fontWeight: 600 }}>
@@ -456,6 +441,20 @@ export function ClusterNetworkGraph({
                       )}
                       <title>{`Cluster #${node.clusterId} | ${node.count} reads\n${node.sequence}`}</title>
                     </g>
+                  )
+                })}
+
+                {/* Edges (drawn on top, visible between/over node boundaries) */}
+                {network.edges.map((edge, i) => {
+                  const a = simPositions.get(edge.source)
+                  const b = simPositions.get(edge.target)
+                  if (!a || !b) return null
+                  const w = edgeWidths.get(`${edge.source}-${edge.target}`) || 0.8
+                  return (
+                    <line key={`e-${i}`}
+                      x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+                      stroke="var(--muted-foreground)" strokeWidth={w} opacity={0.30}
+                    />
                   )
                 })}
               </svg>
@@ -477,12 +476,12 @@ export function ClusterNetworkGraph({
             {network && (
               <div className="rounded-lg border border-border/50 bg-muted/5" style={{ padding: '10px 14px', marginTop: 8 }}>
                 <p className="text-xs font-semibold" style={{ marginBottom: 4 }}>
-                  Fig. Structure-based aptamer cluster network.
+                  Fig. {featureMode === 'structure-profile' ? 'Structure-based' : featureMode === 'kmer' ? 'K-mer based' : 'Similarity-based'} aptamer cluster network.
                 </p>
                 <p className="text-xs text-muted-foreground" style={{ lineHeight: 1.7 }}>
                   Force-directed network of {network.stats.nodeCount} SELEX-enriched aptamer sequences.
-                  Edges connect sequences with cosine similarity ≥ {network.stats.threshold} on 48-dimensional
-                  structure profile vectors (derived from RNA secondary structure dot-bracket annotations).
+                  Edges connect sequences with cosine similarity ≥ {network.stats.threshold} on
+                  {featureMode === 'structure-profile' ? ' 48-dimensional structure profile vectors (derived from RNA secondary structure dot-bracket annotations)' : featureMode === 'kmer' ? ' k-mer frequency vectors' : ' feature vectors'}.
                   Node color indicates cluster assignment, node size scales with NGS read abundance.
                   Clusters validated by permutation test ({permutation?.significant.filter(Boolean).length || 0}/{permutation?.significant.length || 0} significant
                   at p&lt;{permutation?.threshold || 0.05}) — the first application of permutation-test-based
