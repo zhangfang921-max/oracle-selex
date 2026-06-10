@@ -163,9 +163,9 @@ export function ClusterNetworkGraph({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Filter data by cluster count
+  // Filter data by cluster count (0 = show all)
   const filteredData = useMemo(() => {
-    if (!maxVisibleClusters || maxVisibleClusters <= 0 || maxVisibleClusters >= data.length) return data
+    if (maxVisibleClusters == null || maxVisibleClusters <= 0 || maxVisibleClusters >= data.length) return data
     return data.slice(0, maxVisibleClusters)
   }, [data, maxVisibleClusters])
   const [simPositions, setSimPositions] = useState<Map<number, SimNode> | null>(null)
