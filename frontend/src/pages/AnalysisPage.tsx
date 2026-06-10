@@ -1006,6 +1006,7 @@ export default function AnalysisPage() {
                   quality={clusterMeta?.quality ?? 'n/a'}
                   permutation={clusterMeta?.permutation}
                   featureMode={clusterMeta?.featureMode}
+                  maxVisibleClusters={maxVisibleClusters}
                 />
               </div>
             </FadeIn>

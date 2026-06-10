@@ -48,6 +48,7 @@ interface ClusterNetworkGraphProps {
   quality: string
   permutation?: PermutationData
   featureMode?: string
+  maxVisibleClusters?: number
 }
 
 /* ── simple force simulation (no d3 dependency) ─────────────────── */
@@ -156,10 +157,17 @@ export function ClusterNetworkGraph({
   quality,
   permutation,
   featureMode,
+  maxVisibleClusters,
 }: ClusterNetworkGraphProps) {
   const [network, setNetwork] = useState<NetworkGraphData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // Filter data by cluster count
+  const filteredData = useMemo(() => {
+    if (!maxVisibleClusters || maxVisibleClusters <= 0 || maxVisibleClusters >= data.length) return data
+    return data.slice(0, maxVisibleClusters)
+  }, [data, maxVisibleClusters])
   const [simPositions, setSimPositions] = useState<Map<number, SimNode> | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [simThreshold, setSimThreshold] = useState(0.7)
@@ -172,14 +180,14 @@ export function ClusterNetworkGraph({
   const svgH = 700
 
   const fetchNetwork = useCallback(async (threshold: number, maxE: number) => {
-    if (data.length < 2) return
+    if (filteredData.length < 2) return
     setLoading(true)
     setError(null)
     try {
       const sequences: string[] = []
       const clusterIds: number[] = []
       const counts: number[] = []
-      data.forEach((cluster) => {
+      filteredData.forEach((cluster) => {
         cluster.members.forEach((m) => {
           sequences.push(m.sequence)
           clusterIds.push(cluster.id)
@@ -227,10 +235,10 @@ export function ClusterNetworkGraph({
 
   // Auto-fetch on first render if data available
   useEffect(() => {
-    if (data.length >= 2 && !network && !loading) {
+    if (filteredData.length >= 2 && !network && !loading) {
       fetchNetwork(simThreshold, maxEdges)
     }
-  }, [data, network, loading, fetchNetwork, simThreshold, maxEdges])
+  }, [filteredData])
 
   // Node radius scale
   const nodeRadii = useMemo(() => {
@@ -297,7 +305,7 @@ export function ClusterNetworkGraph({
             </>
           )}
           {!network && !loading && (
-            <button onClick={regenerate} disabled={data.length < 2}
+            <button onClick={regenerate} disabled={filteredData.length < 2}
               className="flex items-center text-xs font-medium rounded-md border border-primary/30 bg-primary/8 text-primary hover:bg-primary/15 transition-colors cursor-pointer disabled:opacity-40"
               style={{ padding: '5px 12px', gap: 5 }}>
               <GitBranch size={12} /> Generate Network
