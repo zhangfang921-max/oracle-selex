@@ -110,6 +110,8 @@ export default function AnalysisPage() {
   const [significanceThreshold, setSignificanceThreshold] = useState(0.05)
   // Selection criterion for auto-optimal modes
   const [selectionCriterion, setSelectionCriterion] = useState<'silhouette' | 'davies_bouldin' | 'calinski_harabasz'>('silhouette')
+  // Min clusters for DB/CH (prevents collapsing to K=2)
+  const [minClusters, setMinClusters] = useState(2)
 
   // Clustering metadata (which algorithm was selected, quality, etc.)
   interface ClusterMeta {
@@ -260,6 +262,7 @@ export default function AnalysisPage() {
             sequences,
             method: optimalMethod,
             maxClusters: 30,
+            ...(minClusters > 2 ? { minClusters } : {}),
             featureMode: 'auto',
             doPermutationTest: true,
             nPermutations: 200,
@@ -803,6 +806,17 @@ export default function AnalysisPage() {
                           {selectionCriterion === 'davies_bouldin' && '不假设簇形状，低值=好，跨算法比较稳定'}
                           {selectionCriterion === 'calinski_harabasz' && '类间方差/类内方差比，偏好大簇间差异'}
                         </span>
+                      </div>
+                    )}
+                    {/* Min clusters (auto-optimal: prevents DB/CH collapsing to K=2) */}
+                    {clusterMode === 'auto-optimal' && (
+                      <div className="flex items-center" style={{ gap: 6 }}>
+                        <label className="text-xs text-muted-foreground whitespace-nowrap">Min Clusters</label>
+                        <input
+                          type="number" min={2} max={30} value={minClusters}
+                          onChange={(e) => setMinClusters(Math.max(2, parseInt(e.target.value) || 2))}
+                          className="h-8 w-16 rounded-md border border-input bg-background px-2 text-xs"
+                        />
                       </div>
                     )}
                     {clusterMode === 'profile' && (

@@ -649,6 +649,7 @@ def compute_distance_matrix(sequences: list, cluster_ids: list) -> dict:
 
 
 def compute_optimal_clustering(sequences: list, method: str = 'auto', max_clusters: int = 30,
+                                min_clusters: int = 2,
                                 forward_primer: str = None, reverse_primer: str = None,
                                 structural_scores: list = None, feature_mode: str = 'auto',
                                 do_permutation_test: bool = False, n_permutations: int = 200,
@@ -708,10 +709,13 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
         methods_to_try = [method]
 
     max_k = min(max_clusters, n // 5, 50)
-    max_k = max(max_k, 2)
+    max_k = max(max_k, min_clusters, 2)
 
     # Coarse K candidates (limited for speed)
-    coarse_ks = sorted(set([ck for ck in [2, 3, 4, 5, 7, 10, 15, 20] if ck <= max_k]))
+    all_ks = [2, 3, 4, 5, 7, 10, 15, 20]
+    coarse_ks = sorted(set([ck for ck in all_ks if min_clusters <= ck <= max_k]))
+    if not coarse_ks:
+        coarse_ks = [min_clusters]
     if max_k not in coarse_ks:
         coarse_ks.append(max_k)
 
@@ -1061,6 +1065,7 @@ class AnalysisHandler(BaseHTTPRequestHandler):
     def handle_optimal_cluster(self, sequences, cluster_ids, data):
         method = data.get('method', 'auto')
         max_clusters = data.get('maxClusters', 30)
+        min_clusters = data.get('minClusters', 2)
         forward_primer = data.get('forwardPrimer', None)
         reverse_primer = data.get('reversePrimer', None)
         structural_scores = data.get('structuralScores', None)
@@ -1069,6 +1074,7 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         n_perm = data.get('nPermutations', 200)
         selection_criterion = data.get('selectionCriterion', 'silhouette')
         return compute_optimal_clustering(sequences, method, max_clusters,
+                                          min_clusters,
                                           forward_primer, reverse_primer,
                                           structural_scores, feature_mode,
                                           do_permutation_test=do_perm,
