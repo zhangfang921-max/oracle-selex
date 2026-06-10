@@ -222,7 +222,7 @@ export function ClusterNetworkGraph({
       setSimPositions(pos)
     } catch (err: any) { setError(err.message) }
     finally { setLoading(false) }
-  }, [data])
+  }, [filteredData, featureMode])
 
   const regenerate = useCallback(() => {
     fetchNetwork(simThreshold, maxEdges)
