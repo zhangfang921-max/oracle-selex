@@ -278,7 +278,7 @@ export default function AnalysisPage() {
 
         // Store clustering metadata for display in results
         setClusterMeta({
-          method: `序列聚类 · 自动选优 (${optResult.method})`,
+          method: `Auto-Optimal ML (${optResult.method})`,
           silhouetteScore: optResult.silhouetteScore,
           quality: optResult.quality || 'unknown',
           numClusters: optResult.numClusters,
@@ -306,7 +306,7 @@ export default function AnalysisPage() {
 
         await new Promise((r) => setTimeout(r, 600))
         setClusterData(result)
-        toast.success(`序列聚类 · 自动选优: ${optResult.numClusters} clusters (${optResult.method}, silhouette=${optResult.silhouetteScore?.toFixed(3)})`)
+        toast.success(`Auto-Optimal ML: ${optResult.numClusters} clusters (${optResult.method}, silhouette=${optResult.silhouetteScore?.toFixed(3)})`)
         setActiveTab('clusters')
       } catch (err: any) {
         const failIdx = steps.findIndex((s) => s.status === 'running')
@@ -370,7 +370,7 @@ export default function AnalysisPage() {
         const quality = silScore >= 0.5 ? 'strong' : silScore >= 0.25 ? 'moderate' : 'weak'
 
         setClusterMeta({
-          method: `结构聚类 · 自动选优 (${profileResult.method})`,
+          method: `Structure Profile (${profileResult.method})`,
           silhouetteScore: silScore,
           quality,
           numClusters: profileResult.n_clusters,
@@ -397,7 +397,7 @@ export default function AnalysisPage() {
 
         await new Promise((r) => setTimeout(r, 600))
         setClusterData(result)
-        toast.success(`结构聚类 · 自动选优: ${profileResult.n_clusters} clusters (${profileResult.method})`)
+        toast.success(`Structure Profile: ${profileResult.n_clusters} clusters (${profileResult.method})`)
         setActiveTab('clusters')
       } catch (err: any) {
         const failIdx = steps.findIndex((s) => s.status === 'running')
@@ -412,7 +412,7 @@ export default function AnalysisPage() {
     } else {
       let steps: ProgressStep[] = [
         { label: 'Preparing sequences', status: 'pending', detail: `${entries.length} sequences` },
-        { label: 'Running clustering', status: 'pending', detail: `${clusterMode === 'sequence' ? '序列聚类 · 手动阈值' : '结构聚类 · 手动阈值'}, threshold ${(identityThreshold * 100).toFixed(0)}%` },
+        { label: 'Running clustering', status: 'pending', detail: `${clusterMode === 'sequence' ? 'Sequence Identity' : 'Structure dot-bracket'}, threshold ${(identityThreshold * 100).toFixed(0)}%` },
         { label: 'G4 screening & RNA folding', status: 'pending' },
         { label: 'Finalizing results', status: 'pending' },
       ]
@@ -438,7 +438,7 @@ export default function AnalysisPage() {
         await new Promise((r) => setTimeout(r, 600))
         setClusterData(result)
         setClusterMeta({
-          method: clusterMode === 'sequence' ? '序列聚类 · 手动阈值' : '结构聚类 · 手动阈值',
+          method: clusterMode === 'sequence' ? 'Sequence Identity' : 'Structure dot-bracket',
           silhouetteScore: -1, // Not applicable for greedy methods
           quality: 'n/a',
           numClusters: result.length,
@@ -449,7 +449,7 @@ export default function AnalysisPage() {
 
         // Kick off permutation test in background (non-blocking)
         permRunner(entries.map((e: any) => e.sequence), result)
-        toast.success(`Grouped into ${result.length} clusters (${clusterMode === 'sequence' ? '序列聚类' : '结构聚类'} · 手动阈值)`)
+        toast.success(`Grouped into ${result.length} clusters (${clusterMode === 'sequence' ? 'Sequence Identity' : 'Structure dot-bracket'})`)
         setActiveTab('clusters')
       } catch {
         const failIdx = steps.findIndex((s) => s.status === 'running')
@@ -720,12 +720,12 @@ export default function AnalysisPage() {
                     </p>
                     <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-label)', marginTop: 4 }}>
                       {clusterMode === 'auto-optimal'
-                        ? `序列聚类 · 自动选优 — k-mer 特征，自动选择最优算法和簇数 (min reads: ${minReadCount}, top ${topN})。`
+                        ? `Auto-Optimal ML — k-mer features, auto-selects best algorithm & K (min reads: ${minReadCount}, top ${topN}).`
                         : clusterMode === 'profile'
-                        ? `结构聚类 · 自动选优 — 48维结构轮廓向量，多算法择优 + permutation test (min reads: ${minReadCount}, top ${topN})。`
+                        ? `Structure Profile — 48-dim structure profile vectors, multi-algorithm + permutation test (min reads: ${minReadCount}, top ${topN}).`
                         : clusterMode === 'sequence'
-                        ? `序列聚类 · 手动阈值 — Levenshtein 编辑距离分组 (threshold: ${(identityThreshold * 100).toFixed(0)}%, min reads: ${minReadCount}, top ${topN})。`
-                        : `结构聚类 · 手动阈值 — dot-bracket 字符串匹配分组 (threshold: ${(identityThreshold * 100).toFixed(0)}%, min reads: ${minReadCount}, top ${topN})。`}
+                        ? `Sequence Identity — Levenshtein edit distance clustering (threshold: ${(identityThreshold * 100).toFixed(0)}%, min reads: ${minReadCount}, top ${topN}).`
+                        : `Structure dot-bracket — dot-bracket string matching (threshold: ${(identityThreshold * 100).toFixed(0)}%, min reads: ${minReadCount}, top ${topN}).`}
                     </p>
                   </div>
                   <div className="flex items-center flex-wrap" style={{ gap: 12 }}>
@@ -737,21 +737,21 @@ export default function AnalysisPage() {
                           onChange={(e) => setClusterMode(e.target.value as any)}
                           className="h-8 rounded-md border border-input bg-background px-2 text-xs cursor-pointer"
                         >
-                          <optgroup label="序列聚类">
-                            <option value="sequence">手动阈值 (Sequence Identity)</option>
-                            <option value="auto-optimal">自动选优 (Auto-Optimal ML)</option>
+                          <optgroup label="Sequence">
+                            <option value="sequence">Manual (Sequence Identity)</option>
+                            <option value="auto-optimal">Auto-Optimal ML</option>
                           </optgroup>
-                          <optgroup label="结构聚类">
-                            <option value="structure">手动阈值 (dot-bracket)</option>
-                            <option value="profile">自动选优 (Structure Profile)</option>
+                          <optgroup label="Structure">
+                            <option value="structure">Manual (dot-bracket)</option>
+                            <option value="profile">Structure Profile</option>
                           </optgroup>
                         </select>
                       </div>
                       <span className="text-[10px] text-muted-foreground" style={{ maxWidth: 220 }}>
-                        {clusterMode === 'auto-optimal' && '序列聚类 · 自动选优 — k-mer 特征 + ML 算法自动选 K'}
-                        {clusterMode === 'sequence' && '序列聚类 · 手动阈值 — Levenshtein 编辑距离'}
-                        {clusterMode === 'structure' && '结构聚类 · 手动阈值 — dot-bracket 字符串匹配'}
-                        {clusterMode === 'profile' && '结构聚类 · 自动选优 — 48维结构轮廓向量 + ML'}
+                        {clusterMode === 'auto-optimal' && 'Auto-Optimal ML — k-mer features + ML auto-select K'}
+                        {clusterMode === 'sequence' && 'Sequence Identity — Levenshtein edit distance'}
+                        {clusterMode === 'structure' && 'Structure dot-bracket — dot-bracket string matching'}
+                        {clusterMode === 'profile' && 'Structure Profile — 48-dim structure profile vectors + ML'}
                       </span>
                     </div>
                     {clusterMode === 'auto-optimal' && (
@@ -787,7 +787,7 @@ export default function AnalysisPage() {
                     {clusterMode === 'auto-optimal' && (
                       <div className="flex flex-col" style={{ gap: 4 }}>
                         <div className="flex items-center" style={{ gap: 6 }}>
-                          <label className="text-xs text-muted-foreground whitespace-nowrap">择优方法</label>
+                          <label className="text-xs text-muted-foreground whitespace-nowrap">Selection Criterion</label>
                           <select
                             value={selectionCriterion}
                             onChange={(e) => setSelectionCriterion(e.target.value as any)}
@@ -832,7 +832,7 @@ export default function AnalysisPage() {
                     {clusterMode === 'profile' && (
                       <div className="flex flex-col" style={{ gap: 4 }}>
                         <div className="flex items-center" style={{ gap: 6 }}>
-                          <label className="text-xs text-muted-foreground whitespace-nowrap">择优方法</label>
+                          <label className="text-xs text-muted-foreground whitespace-nowrap">Selection Criterion</label>
                           <select
                             value={selectionCriterion}
                             onChange={(e) => setSelectionCriterion(e.target.value as any)}
