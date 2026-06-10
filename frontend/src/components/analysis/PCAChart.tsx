@@ -310,7 +310,7 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
                 <p className="text-sm font-semibold" style={{ marginBottom: 6 }}>
                   PCA Sequence Cluster Map
                 </p>
-                <p className="text-xs text-muted-foreground" style={{ maxWidth: 400 }}>
+                <p className="text-xs text-muted-foreground text-center" style={{ maxWidth: 400 }}>
                   Project all {data.reduce((s, c) => s + c.size, 0)} sequences into 2D space using {featureMode === 'structure-profile' ? 'structure profile vectors (48-dim dot-bracket features)' : 'k-mer frequency features'}.
                   Each point is colored and shaped by cluster — nearby points share sequence similarity.
                 </p>
@@ -343,7 +343,7 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
               <div className="text-center">
                 <p className="text-sm font-medium">Computing PCA embedding...</p>
                 <p className="text-xs text-muted-foreground" style={{ marginTop: 4 }}>
-                  Calculating k-mer features and running dimensionality reduction
+                  Calculating {featureMode === 'structure-profile' ? 'structure profile' : 'k-mer'} features and running dimensionality reduction
                 </p>
               </div>
             </div>
@@ -446,7 +446,7 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
 
               {/* Caption */}
               <p className="text-center text-muted-foreground" style={{ fontSize: 10, marginTop: 8, lineHeight: 1.6 }}>
-                Fig. PCA visualization · {visiblePoints} sequences · {visibleClusters} clusters · 4-mer k-mer features
+                Fig. PCA visualization · {visiblePoints} sequences · {visibleClusters} clusters · {featureMode === 'structure-profile' ? 'structure-profile' : 'k-mer'} features
                 {maxCount > 1 && <> · point size ∝ overlap count (max ×{maxCount})</>}
                 <br/>
                 Points closer together share higher sequence similarity. Shape + color = cluster identity.

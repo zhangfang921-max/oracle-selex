@@ -129,12 +129,12 @@ export function ClusterEvaluationContent({
             <span className="text-[10px] rounded px-1.5 py-0.5" style={{ background: 'color-mix(in oklch, var(--primary) 8%, transparent)', color: 'var(--primary)' }}>
               {(() => {
                 const fm = effectiveFeatureMode
-                if (fm === 'structure-profile') return '特征: 结构轮廓 (48-dim)'
-                if (fm === 'kmer') return '特征: k-mer'
-                if (fm === 'hybrid') return '特征: k-mer + 结构混合'
-                if (fm === 'levenshtein') return '方法: Levenshtein 编辑距离'
-                if (fm === 'dot-bracket') return '方法: dot-bracket 结构匹配'
-                return '特征: k-mer (4-mer)'
+                if (fm === 'structure-profile') return 'Feature: Structure Profile (48-dim)'
+                if (fm === 'kmer') return 'Feature: k-mer'
+                if (fm === 'hybrid') return 'Feature: k-mer + Structure Hybrid'
+                if (fm === 'levenshtein') return 'Method: Levenshtein Edit Distance'
+                if (fm === 'dot-bracket') return 'Method: dot-bracket Structure Match'
+                return 'Feature: k-mer (4-mer)'
               })()}
             </span>
           </div>

@@ -266,7 +266,7 @@ export function ClusterNetworkGraph({
     if (!network) return new Map<string, number>()
     const m = new Map<string, number>()
     network.edges.forEach(e => {
-      m.set(`${e.source}-${e.target}`, 0.5 + e.similarity * 3.5)
+      m.set(`${e.source}-${e.target}`, 0.1 + e.similarity * 0.7)
     })
     return m
   }, [network])
@@ -429,7 +429,7 @@ export function ClusterNetworkGraph({
                       : 'text-cyan-600 bg-cyan-500/10'
                   }`}>
                     {network.stats.featureMode === 'structure-profile' || network.stats.featureMode === 'structure'
-                      ? '结构轮廓' : 'k-mer'}
+                      ? 'Structure Profile' : 'k-mer'}
                   </span>
                 )}
               </span>
