@@ -49,8 +49,8 @@ export function ClusterEvaluationFigure({
     }))
   }, [permutation])
 
-  // Fetch per-cluster silhouette scores
-  const [silData, setSilData] = useState<Record<number, number>>({})
+  // Fetch per-cluster silhouette scores (including per-point data)
+  const [silData, setSilData] = useState<{ avg: Record<number, number>; scores: Record<number, number[]> }>({ avg: {}, scores: {} })
   useEffect(() => {
     if (data.length < 2) return
     const seqs: string[] = []
@@ -67,9 +67,10 @@ export function ClusterEvaluationFigure({
       .then(r => r.json())
       .then(res => {
         if (res.success && res.data) {
-          const map: Record<number, number> = {}
-          res.data.forEach((d: any) => { map[d.clusterId] = d.avgScore })
-          setSilData(map)
+          const avg: Record<number, number> = {}
+          const scores: Record<number, number[]> = {}
+          res.data.forEach((d: any) => { avg[d.clusterId] = d.avgScore; scores[d.clusterId] = d.scores || [] })
+          setSilData({ avg, scores })
         }
       })
       .catch(() => {})
@@ -80,7 +81,7 @@ export function ClusterEvaluationFigure({
     if (!perClusterSil) return null
     let items = perClusterSil.map(item => ({
       ...item,
-      avgScore: silData[item.cid] ?? 0,
+      avgScore: silData.avg[item.cid] ?? 0,
     }))
     if (maxVisibleClusters > 0 && maxVisibleClusters < items.length) {
       items = items.slice(0, maxVisibleClusters)
@@ -173,7 +174,7 @@ export function ClusterEvaluationFigure({
                       <rect x={52} y={y} width={barW} height={20} rx={3} fill={color} fillOpacity={0.75} />
                       <text x={Math.min(52 + barW, 560) + 6} y={y + 14}
                         style={{ fontSize: 9, fill: color, fontWeight: item.significant ? 700 : 400 }}>
-                        p={item.pValue.toFixed(4)}
+                        p={item.pValue < 0.001 ? '<0.001' : item.pValue.toFixed(3)}
                       </text>
                     </g>
                   )
@@ -183,69 +184,83 @@ export function ClusterEvaluationFigure({
           </div>
         )}
 
-        {/* Panel (b): Per-cluster Silhouette — horizontal bars */}
-        {perClusterSilWithScore && (
-          <div className="border border-border rounded-lg overflow-hidden">
-            <div className="border-b border-border bg-muted/20" style={{ padding: '8px 14px' }}>
-              <span className="text-xs font-semibold">(b) Per-Cluster Silhouette Scores</span>
-              <span className="text-[10px] text-muted-foreground ml-2">· higher = better cohesion</span>
+        {/* Panel (b): Classic Silhouette Plot — per-point bars */}
+        {perClusterSilWithScore && (() => {
+          const allScores: { cid: number; score: number }[] = []
+          perClusterSilWithScore.forEach(item => {
+            const scores = silData.scores[item.cid]
+            if (scores && scores.length > 0) {
+              scores.forEach(s => allScores.push({ cid: item.cid, score: s }))
+            }
+          })
+          if (allScores.length === 0) return null
+          const barH = 3; const gap = 1; const clusterGap = 8
+          const xMin = -0.2; const xMax = 1.0
+          const plotW = 520; const ml = 56; const mr = 40
+          const xScale = (v: number) => ml + ((v - xMin) / (xMax - xMin)) * plotW
+          const globalAvg = allScores.reduce((s, x) => s + x.score, 0) / allScores.length
+          // Sort by cluster, then by score descending within cluster
+          allScores.sort((a, b) => a.cid - b.cid || b.score - a.score)
+          // Build row positions
+          const rows: { cid: number; score: number; y: number; isFirst: boolean; isLast: boolean }[] = []
+          let y = 20; let prevCid = -1
+          allScores.forEach((s, i) => {
+            const isFirst = s.cid !== prevCid
+            if (isFirst && i > 0) y += clusterGap
+            rows.push({ ...s, y, isFirst, isLast: false })
+            y += barH + gap
+            prevCid = s.cid
+          })
+          rows[rows.length-1].isLast = true
+          const totalH = y + 30
+          return (
+            <div className="border border-border rounded-lg overflow-hidden">
+              <div className="border-b border-border bg-muted/20" style={{ padding: '8px 14px' }}>
+                <span className="text-xs font-semibold">(b) Silhouette Plot — per-point cluster fit</span>
+                <span className="text-[10px] text-muted-foreground ml-2">· each bar = one sequence · sorted by fit within cluster · avg={globalAvg.toFixed(3)}</span>
+              </div>
+              <div style={{ padding: '12px 16px' }}>
+                <svg width="100%" height={totalH} viewBox={`0 0 620 ${totalH}`} style={{ maxWidth: 620 }}>
+                  {/* Reference: 0 */}
+                  <line x1={xScale(0)} y1={8} x2={xScale(0)} y2={totalH - 22} stroke="var(--border)" strokeWidth={1} />
+                  {/* Reference: global average */}
+                  <line x1={xScale(globalAvg)} y1={8} x2={xScale(globalAvg)} y2={totalH - 22}
+                    stroke="oklch(0.5 0.2 25)" strokeWidth={1.2} strokeDasharray="6 4" />
+                  <text x={xScale(globalAvg)} y={totalH - 6} textAnchor="middle" style={{ fontSize: 10, fill: 'oklch(0.5 0.2 25)', fontWeight: 600 }}>
+                    avg={globalAvg.toFixed(3)}
+                  </text>
+                  {/* Threshold annotations */}
+                  {[0.25, 0.5].map(t => (
+                    <text key={`ann-${t}`} x={xScale(t)} y={14} textAnchor="middle" style={{ fontSize: 8, fill: 'var(--muted-foreground)' }}>
+                      {t === 0.5 ? 'strong' : 'mod'}
+                    </text>
+                  ))}
+                  {rows.map((row, i) => {
+                    const barW = Math.max(1, Math.abs((row.score - 0) / (xMax - xMin)) * plotW)
+                    const x = row.score >= 0 ? xScale(0) : xScale(row.score)
+                    const color = row.score >= 0.5 ? 'oklch(0.65 0.18 155)' : row.score >= 0.25 ? 'oklch(0.55 0.18 260)' : row.score >= 0 ? 'oklch(0.6 0.18 25)' : 'oklch(0.55 0.22 10)'
+                    const avg = silData.avg[row.cid] ?? 0
+                    return (
+                      <g key={`sil-${i}`}>
+                        {row.isFirst && (
+                          <text x={ml - 4} y={row.y + barH + 3} textAnchor="end" style={{ fontSize: 9, fill: 'var(--muted-foreground)', fontWeight: 600 }}>
+                            C#{row.cid}
+                          </text>
+                        )}
+                        <rect x={x} y={row.y} width={barW} height={barH} rx={1} fill={color} fillOpacity={0.7} />
+                        {/* Cluster avg marker */}
+                        {row.isLast && (
+                          <line x1={xScale(avg)} y1={row.y - 2} x2={xScale(avg)} y2={row.y + barH + 2}
+                            stroke="var(--foreground)" strokeWidth={0.8} opacity={0.4} />
+                        )}
+                      </g>
+                    )
+                  })}
+                </svg>
+              </div>
             </div>
-            <div style={{ padding: '12px 16px' }}>
-              <svg width="100%" height={Math.max(80, perClusterSilWithScore.length * 26 + 40)} viewBox={`0 0 620 ${Math.max(80, perClusterSilWithScore.length * 26 + 40)}`} style={{ maxWidth: 620 }}>
-                {/* Threshold lines */}
-                {[0.25, 0.5].map(thresh => {
-                  const tx = 52 + ((thresh - (-0.1)) / (1.0 - (-0.1))) * 500
-                  return (
-                    <g key={`th-${thresh}`}>
-                      <line x1={tx} y1={16} x2={tx} y2={perClusterSilWithScore.length * 26 + 8}
-                        stroke={thresh === 0.5 ? 'oklch(0.65 0.18 155 / 0.3)' : 'oklch(0.55 0.18 260 / 0.3)'}
-                        strokeDasharray="4 4" strokeWidth={0.8} />
-                      <text x={tx} y={perClusterSilWithScore.length * 26 + 22} textAnchor="middle"
-                        style={{ fontSize: 9, fill: 'var(--muted-foreground)' }}>
-                        {thresh === 0.5 ? 'strong' : 'moderate'}
-                      </text>
-                    </g>
-                  )
-                })}
-                <line x1={52} y1={16} x2={52} y2={perClusterSilWithScore.length * 26 + 8} stroke="var(--border)" strokeWidth={0.8} />
-                <line x1={52} y1={16} x2={552} y2={16} stroke="var(--border)" strokeWidth={0.8} />
-                {perClusterSilWithScore.map((item, i) => {
-                  const score = item.avgScore
-                  const barW = Math.max(2, ((score - (-0.1)) / (1.0 - (-0.1))) * 500)
-                  const color = score >= 0.5 ? 'oklch(0.65 0.18 155)' : score >= 0.25 ? 'oklch(0.55 0.18 260)' : 'oklch(0.6 0.18 25)'
-                  const y = 24 + i * 26
-                  return (
-                    <g key={`sil-${item.cid}`}>
-                      <text x={8} y={y + 13} style={{ fontSize: 10, fill: 'var(--muted-foreground)' }}>
-                        C#{item.cid}
-                      </text>
-                      <rect x={52} y={y} width={barW} height={20} rx={3} fill={color} fillOpacity={0.75} />
-                      <text x={Math.min(52 + barW, 555) + 6} y={y + 14}
-                        style={{ fontSize: 9, fill: color, fontWeight: score >= 0.5 ? 700 : 400 }}>
-                        {score.toFixed(3)}
-                      </text>
-                      <text x={Math.min(52 + barW, 555) + 6} y={y + 26}
-                        style={{ fontSize: 8, fill: 'var(--muted-foreground)' }}>
-                        n={item.size}
-                      </text>
-                    </g>
-                  )
-                })}
-                {[0, 0.25, 0.5, 0.75, 1.0].map(v => {
-                  const tx = 52 + ((v - (-0.1)) / (1.0 - (-0.1))) * 500
-                  return (
-                    <g key={`tick-${v}`}>
-                      <line x1={tx} y1={perClusterSilWithScore.length * 26 + 12} x2={tx} y2={perClusterSilWithScore.length * 26 + 16}
-                        stroke="var(--border)" strokeWidth={0.8} />
-                      <text x={tx} y={perClusterSilWithScore.length * 26 + 28} textAnchor="middle"
-                        style={{ fontSize: 9, fill: 'var(--muted-foreground)' }}>{v.toFixed(2)}</text>
-                    </g>
-                  )
-                })}
-              </svg>
-            </div>
-          </div>
-        )}
+          )
+        })()}
       </div>
 
       {/* Figure caption */}
