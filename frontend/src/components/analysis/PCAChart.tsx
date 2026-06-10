@@ -28,14 +28,15 @@ interface PCAChartProps {
   data: SequenceCluster[]
   maxVisibleClusters?: number
   featureMode?: string
+  shapeMode?: 'auto' | 'circle'
 }
 
 // Custom dot renderer — size scales with count (overlapping points merged)
 function CustomDot(props: any) {
-  const { cx, cy, payload, dotSize, maxCount } = props
+  const { cx, cy, payload, dotSize, maxCount, shapeMode } = props
   if (cx === undefined || cy === undefined) return null
   const color = getClusterColor(payload.clusterId)
-  const shape: ClusterShape = getClusterShape(payload.clusterId)
+  const shape: ClusterShape = shapeMode === 'circle' ? 'circle' : getClusterShape(payload.clusterId)
   const baseR = dotSize || 7
   const count = payload.count || 1
   const sf = Math.sqrt(count / Math.max(maxCount || count, 1))
@@ -92,7 +93,7 @@ function PCATooltip({ active, payload }: any) {
   )
 }
 
-export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featureMode }: PCAChartProps) {
+export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featureMode, shapeMode = 'auto' }: PCAChartProps) {
   const [points, setPoints] = useState<PCAPoint[]>([])
   const [loading, setLoading] = useState(false)
   const [computed, setComputed] = useState(false)
@@ -397,7 +398,7 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
                         name={`Cluster #${cid}`}
                         data={pts}
                         isAnimationActive={false}
-                        shape={<CustomDot dotSize={dotSize} maxCount={maxCount} />}
+                        shape={<CustomDot dotSize={dotSize} maxCount={maxCount} shapeMode={shapeMode} />}
                       >
                         {pts.map((_, i) => (
                           <Cell key={i} fill={getClusterColor(cid)} />
@@ -423,7 +424,7 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
                 >
                   {clusterGroups.map(({ cid, pts }) => {
                     const color = getClusterColor(cid)
-                    const shape = getClusterShape(cid)
+                    const shape = shapeMode === 'circle' ? 'circle' : getClusterShape(cid)
                     return (
                       <div key={cid} className="flex items-center" style={{ gap: 5, minWidth: 0 }}>
                         <svg width="14" height="14" viewBox="-7 -7 14 14" style={{ flexShrink: 0 }}>

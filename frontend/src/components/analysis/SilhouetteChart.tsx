@@ -280,7 +280,7 @@ export function SilhouetteChart({ data, featureMode }: SilhouetteChartProps) {
                   <span className="text-xs text-muted-foreground">Average ({avgScore.toFixed(3)})</span>
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {avgScore > 0.5 ? 'Good separation' : avgScore > 0.25 ? 'Moderate separation' : 'Weak separation'}
+                  {avgScore > 0.5 ? 'Strong separation' : avgScore > 0.25 ? 'Moderate separation' : 'Weak separation'}
                 </span>
               </div>
 

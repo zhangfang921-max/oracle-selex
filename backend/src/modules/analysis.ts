@@ -493,6 +493,11 @@ analysisRouter.post('/silhouette', async (req: Request, res: Response) => {
   await proxyToAnalysisService('silhouette', req, res)
 })
 
+// Permutation test for pre-computed clusters (sequence / structure modes)
+analysisRouter.post('/cluster_permutation', async (req: Request, res: Response) => {
+  await proxyToAnalysisService('cluster_permutation', req, res, 2)
+})
+
 // Inter-cluster distance matrix
 analysisRouter.post('/distance_matrix', async (req: Request, res: Response) => {
   await proxyToAnalysisService('distance_matrix', req, res)
@@ -500,7 +505,7 @@ analysisRouter.post('/distance_matrix', async (req: Request, res: Response) => {
 
 // Optimal clustering (ML-based: auto-selects best algorithm and K)
 analysisRouter.post('/optimal_cluster', async (req: Request, res: Response) => {
-  const { sequences, method, maxClusters, forwardPrimer, reversePrimer, structuralScores, featureMode } = req.body
+  const { sequences, method, maxClusters, forwardPrimer, reversePrimer, structuralScores, featureMode, doPermutationTest, nPermutations } = req.body
 
   if (!sequences || !Array.isArray(sequences) || sequences.length < 3) {
     res.status(400).json({ success: false, message: 'At least 3 sequences required' })
@@ -518,6 +523,8 @@ analysisRouter.post('/optimal_cluster', async (req: Request, res: Response) => {
         method: method || 'auto',
         maxClusters: maxClusters || 30,
         featureMode: featureMode || 'auto',
+        doPermutationTest: doPermutationTest || false,
+        nPermutations: nPermutations || 200,
         ...(forwardPrimer ? { forwardPrimer } : {}),
         ...(reversePrimer ? { reversePrimer } : {}),
         ...(structuralScores ? { structuralScores } : {}),
@@ -572,6 +579,46 @@ analysisRouter.post('/profile_cluster', async (req: Request, res: Response) => {
     const msg = isConnRefused
       ? 'Analysis service (port 4003) is not running. Please restart the application.'
       : `Profile clustering error: ${err.message}`
+    res.status(503).json({ success: false, message: msg })
+  }
+})
+
+// Network graph for Cytoscape-style cluster visualization (Approach B)
+analysisRouter.post('/network_graph', async (req: Request, res: Response) => {
+  const { sequences, clusterIds, readCounts, dotBrackets, similarityThreshold, maxEdgesPerNode, maxNodes, featureMode } = req.body
+
+  if (!sequences || !Array.isArray(sequences) || sequences.length < 3) {
+    res.status(400).json({ success: false, message: 'At least 3 sequences required' })
+    return
+  }
+
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 120000) // 2 min
+    const resp = await fetch('http://localhost:4003/network_graph', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sequences,
+        clusterIds: clusterIds || sequences.map((_: any, i: number) => i),
+        readCounts: readCounts || null,
+        dotBrackets: dotBrackets || null,
+        similarityThreshold: similarityThreshold || 0.7,
+        maxEdgesPerNode: maxEdgesPerNode || 8,
+        maxNodes: maxNodes || 2000,
+        ...(featureMode ? { featureMode } : {}),
+      }),
+      signal: controller.signal,
+    })
+    clearTimeout(timeout)
+    if (!resp.ok) throw new Error(`Analysis service returned ${resp.status}`)
+    const json = await resp.json()
+    res.json(json)
+  } catch (err: any) {
+    const isConnRefused = err.message?.includes('ECONNREFUSED') || err.message?.includes('fetch failed')
+    const msg = isConnRefused
+      ? 'Analysis service (port 4003) is not running. Please restart the application.'
+      : `Network graph error: ${err.message}`
     res.status(503).json({ success: false, message: msg })
   }
 })

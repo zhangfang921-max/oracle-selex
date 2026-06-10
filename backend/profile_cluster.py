@@ -108,7 +108,8 @@ def _dbcv_score(features: np.ndarray, labels: np.ndarray) -> float:
 
 
 def run_clustering(features: np.ndarray, max_clusters: int = 30,
-                   random_state: int = 42) -> Dict:
+                   random_state: int = 42,
+                   selection_criterion: str = 'davies_bouldin') -> Dict:
     """
     运行多算法聚类并择优。
 
@@ -249,14 +250,30 @@ def run_clustering(features: np.ndarray, max_clusters: int = 30,
                 'metrics': {}, 'all_results': []}
 
     # --- 择优 ---
-    # 用 Davies-Bouldin 跨算法比较（越低越好，与簇形状无关）
+    # Support multiple criteria: silhouette (higher=better), davies_bouldin (lower=better),
+    # calinski_harabasz (higher=better). Default: davies_bouldin.
     best_result = results[0]
-    best_db = float('inf')
-    for r in results:
-        db = r['metrics'].get('davies_bouldin', float('inf'))
-        if db < best_db:
-            best_db = db
-            best_result = r
+    if selection_criterion == 'silhouette':
+        best_val = -float('inf')
+        for r in results:
+            val = r['metrics'].get('silhouette', -float('inf'))
+            if val > best_val:
+                best_val = val
+                best_result = r
+    elif selection_criterion == 'calinski_harabasz':
+        best_val = -float('inf')
+        for r in results:
+            val = r['metrics'].get('calinski_harabasz', -float('inf'))
+            if val > best_val:
+                best_val = val
+                best_result = r
+    else:  # davies_bouldin (default, lower is better)
+        best_db = float('inf')
+        for r in results:
+            db = r['metrics'].get('davies_bouldin', float('inf'))
+            if db < best_db:
+                best_db = db
+                best_result = r
 
     best_result['all_results'] = results
     return best_result
@@ -294,6 +311,8 @@ def permutation_test(features: np.ndarray, labels: List[int],
 
     p_values = []
     cluster_sizes = []
+    null_distributions = []
+    observed_compactness = []
 
     for label in unique_labels:
         mask = np.array(labels) == label
@@ -302,29 +321,35 @@ def permutation_test(features: np.ndarray, labels: List[int],
 
         if n_cluster < 2:
             p_values.append(1.0)
+            null_distributions.append([])
+            observed_compactness.append(0.0)
             continue
 
         # 观察到的簇内紧致度
         cluster_feats = features[mask]
-        obs_compactness = cosine_similarity(cluster_feats).mean()
+        obs_comp = float(cosine_similarity(cluster_feats).mean())
+        observed_compactness.append(obs_comp)
 
         # Permutation: 随机抽同样大小的子集
-        perm_compactness = []
+        perm_comp = []
         n_total = len(features)
         for _ in range(n_perm):
             perm_idx = rng.choice(n_total, size=n_cluster, replace=False)
             perm_feats = features[perm_idx]
-            perm_compactness.append(cosine_similarity(perm_feats).mean())
+            perm_comp.append(float(cosine_similarity(perm_feats).mean()))
 
-        perm_compactness = np.array(perm_compactness)
-        p_val = (np.sum(perm_compactness >= obs_compactness) + 1) / (n_perm + 1)
+        perm_comp_arr = np.array(perm_comp)
+        null_distributions.append([float(x) for x in perm_comp_arr])
+        p_val = (np.sum(perm_comp_arr >= obs_comp) + 1) / (n_perm + 1)
         p_values.append(float(p_val))
 
     return {
         'p_values': p_values,
         'significant': [p < 0.05 for p in p_values],
         'cluster_sizes': cluster_sizes,
-        'threshold': 0.05
+        'threshold': 0.05,
+        'null_distributions': null_distributions,
+        'observed_compactness': observed_compactness,
     }
 
 
@@ -404,6 +429,7 @@ def cluster_by_profile(sequences: List[str],
                        significance_threshold: float = 0.05,
                        do_permutation_test: bool = True,
                        do_abundance_model: bool = True,
+                       selection_criterion: str = 'davies_bouldin',
                        ) -> Dict:
     """
     Structure Profile 聚类主入口。
@@ -439,7 +465,8 @@ def cluster_by_profile(sequences: List[str],
     features = extract_profile_features(dot_brackets)
 
     # Step 2: 多算法聚类择优
-    cluster_result = run_clustering(features, max_clusters=max_clusters)
+    cluster_result = run_clustering(features, max_clusters=max_clusters,
+                                     selection_criterion=selection_criterion)
     labels = cluster_result['labels']
 
     result = {

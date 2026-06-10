@@ -11,7 +11,7 @@ import sys
 import os
 import numpy as np
 from collections import Counter
-from profile_cluster import cluster_by_profile
+from profile_cluster import cluster_by_profile, permutation_test
 
 # ============================================================
 # Module-level cache for dot-brackets (avoids re-folding)
@@ -305,8 +305,7 @@ def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, fea
                 k = 0
                 avg_len = 0
             except Exception:
-                X, k, avg_len, _, _ = prepare_features(sequences)
-                feature_mode = 'kmer'
+                return {'success': False, 'message': 'Structure-profile features require dot-bracket data. Run RNA folding first.'}
     else:
         X, k, avg_len, _, _ = prepare_features(sequences)
 
@@ -391,7 +390,7 @@ def compute_umap(sequences: list, cluster_ids: list, feature_mode: str = 'kmer')
             X = extract_profile_features(dbs)
             k = 0; avg_len = 0
         else:
-            X, k, avg_len, _, _ = prepare_features(sequences)
+            return {'success': False, 'message': 'Structure-profile features require dot-bracket data. Run RNA folding first.'}
     else:
         X, k, avg_len, _, _ = prepare_features(sequences)
 
@@ -451,7 +450,7 @@ def compute_pca(sequences: list, cluster_ids: list, feature_mode: str = 'kmer') 
             X = extract_profile_features(dbs)
             k = 0; avg_len = 0
         else:
-            X, k, avg_len, _, _ = prepare_features(sequences)
+            return {'success': False, 'message': 'Structure-profile features require dot-bracket data. Run RNA folding first.'}
     else:
         X, k, avg_len, _, _ = prepare_features(sequences)
 
@@ -619,17 +618,20 @@ def compute_distance_matrix(sequences: list, cluster_ids: list) -> dict:
 
 def compute_optimal_clustering(sequences: list, method: str = 'auto', max_clusters: int = 30,
                                 forward_primer: str = None, reverse_primer: str = None,
-                                structural_scores: list = None, feature_mode: str = 'auto') -> dict:
+                                structural_scores: list = None, feature_mode: str = 'auto',
+                                do_permutation_test: bool = False, n_permutations: int = 200,
+                                selection_criterion: str = 'silhouette') -> dict:
     """
     Compute optimal clustering using k-mer features + ML algorithms.
     Enhanced with GMM, HDBSCAN, Spectral Clustering.
     Optimized for speed: limited iterations, early termination.
 
     Methods: hierarchical, dbscan, hdbscan, kmeans, gmm, spectral, auto (try all)
+    selection_criterion: 'silhouette', 'davies_bouldin', or 'calinski_harabasz'
     """
     from sklearn.cluster import AgglomerativeClustering, DBSCAN, KMeans, SpectralClustering
     from sklearn.mixture import GaussianMixture
-    from sklearn.metrics import silhouette_score
+    from sklearn.metrics import silhouette_score, davies_bouldin_score, calinski_harabasz_score
     from sklearn.metrics.pairwise import cosine_distances
 
     n = len(sequences)
@@ -647,7 +649,25 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
     )
     dist_matrix = cosine_distances(X)
 
-    print(f'[OptimalCluster] n={n}, features={X.shape[1]}, mode={fm}', flush=True)
+    print(f'[OptimalCluster] n={n}, features={X.shape[1]}, mode={fm}, criterion={selection_criterion}', flush=True)
+
+    # Scoring helper: higher = better for all criteria
+    def _eval_score(labels_arr):
+        if len(set(labels_arr)) < 2:
+            return -float('inf')
+        if selection_criterion == 'davies_bouldin':
+            try:
+                db = davies_bouldin_score(X, labels_arr)
+                return -db  # negate: lower DB = higher score
+            except Exception:
+                return -float('inf')
+        elif selection_criterion == 'calinski_harabasz':
+            try:
+                return calinski_harabasz_score(X, labels_arr)
+            except Exception:
+                return -float('inf')
+        else:  # silhouette (default)
+            return silhouette_score(dist_matrix, labels_arr, metric='precomputed')
 
     methods_to_try = []
     if method == 'auto':
@@ -671,9 +691,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
     def try_clustering(labels_arr, method_name, num_k):
         """Helper: evaluate and update best if improved."""
         nonlocal best_labels, best_score, best_method, best_k
-        if len(set(labels_arr)) < 2:
-            return
-        score = silhouette_score(dist_matrix, labels_arr, metric='precomputed')
+        score = _eval_score(labels_arr)
         if score > best_score:
             best_score = score
             best_labels = labels_arr.copy()
@@ -693,7 +711,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                     labels = agg.fit_predict(dist_matrix)
                     if len(set(labels)) < 2:
                         continue
-                    score = silhouette_score(dist_matrix, labels, metric='precomputed')
+                    score = _eval_score(labels)
                     if score > coarse_best_score:
                         coarse_best_score = score
                         coarse_best_k = num_k
@@ -732,7 +750,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                     labels = km.fit_predict(X)
                     if len(set(labels)) < 2:
                         continue
-                    score = silhouette_score(dist_matrix, labels, metric='precomputed')
+                    score = _eval_score(labels)
                     if score > coarse_best_score:
                         coarse_best_score = score
                         coarse_best_k = num_k
@@ -762,7 +780,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                         labels = gmm.fit_predict(X)
                         if len(set(labels)) < 2:
                             continue
-                        score = silhouette_score(dist_matrix, labels, metric='precomputed')
+                        score = _eval_score(labels)
                         if score > best_score:
                             best_score = score
                             best_labels = labels.copy()
@@ -893,19 +911,17 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
     label_map = {old: new + 1 for new, old in enumerate(sorted_labels)}
     final_ids = [label_map[int(l)] for l in best_labels]
 
-    # Determine quality label
-    if best_score >= 0.7:
+    # Determine quality label (unified 3-level: strong / moderate / weak)
+    if best_score >= 0.5:
         quality = 'strong'
-    elif best_score >= 0.5:
-        quality = 'reasonable'
     elif best_score >= 0.25:
-        quality = 'weak'
+        quality = 'moderate'
     else:
-        quality = 'no_structure'
+        quality = 'weak'
 
     print(f'[OptimalCluster] Best: method={best_method}, K={best_k}, silhouette={best_score:.4f}, quality={quality}, features={fm}', flush=True)
 
-    return {
+    result = {
         'success': True,
         'clusterIds': final_ids,
         'numClusters': best_k,
@@ -917,6 +933,16 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
         'variableLen': int(avg_len),
         'n': n,
     }
+
+    # Permutation test on k-mer features
+    if do_permutation_test and best_k > 1:
+        try:
+            perm = permutation_test(X, best_labels, n_perm=n_permutations)
+            result['permutation'] = perm
+        except Exception as e:
+            print(f'[OptimalCluster] Permutation test failed: {e}', flush=True)
+
+    return result
 
 
 class AnalysisHandler(BaseHTTPRequestHandler):
@@ -947,6 +973,8 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             '/distance_matrix': self.handle_distance_matrix,
             '/optimal_cluster': self.handle_optimal_cluster,
             '/profile_cluster': self.handle_profile_cluster,
+            '/cluster_permutation': self.handle_cluster_permutation,
+            '/network_graph': self.handle_network_graph,
         }
 
         handler = handlers.get(self.path)
@@ -1005,9 +1033,15 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         reverse_primer = data.get('reversePrimer', None)
         structural_scores = data.get('structuralScores', None)
         feature_mode = data.get('featureMode', 'auto')
+        do_perm = data.get('doPermutationTest', False)
+        n_perm = data.get('nPermutations', 200)
+        selection_criterion = data.get('selectionCriterion', 'silhouette')
         return compute_optimal_clustering(sequences, method, max_clusters,
                                           forward_primer, reverse_primer,
-                                          structural_scores, feature_mode)
+                                          structural_scores, feature_mode,
+                                          do_permutation_test=do_perm,
+                                          n_permutations=n_perm,
+                                          selection_criterion=selection_criterion)
 
     def handle_profile_cluster(self, sequences, cluster_ids, data):
         """Structure Profile clustering with permutation test + abundance modeling."""
@@ -1018,6 +1052,7 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         significance_threshold = data.get('significanceThreshold', 0.05)
         do_permutation = data.get('doPermutationTest', True)
         do_abundance = data.get('doAbundanceModel', True)
+        selection_criterion = data.get('selectionCriterion', 'davies_bouldin')
 
         # 如果没有提供 dot-brackets，通过 ViennaRNA 微服务预测
         if not dot_brackets:
@@ -1048,10 +1083,160 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             significance_threshold=significance_threshold,
             do_permutation_test=do_permutation,
             do_abundance_model=do_abundance,
+            selection_criterion=selection_criterion,
         )
         # Remove debug-only field that causes JSON circular refs
         result.pop('all_results', None)
         return result
+
+    def handle_cluster_permutation(self, sequences, cluster_ids, data):
+        """General permutation test for any pre-computed clustering.
+        Works with sequence mode (k-mer features) or structure mode (dot-bracket features).
+        """
+        from profile_cluster import permutation_test
+        n_perm = data.get('nPermutations', 200)
+        feature_mode = data.get('featureMode', 'kmer')
+        dot_brackets = data.get('dotBrackets', None)
+
+        labels = cluster_ids
+        if len(set(labels)) < 2:
+            return {'success': True, 'permutation': {
+                'p_values': [1.0], 'significant': [False],
+                'cluster_sizes': [len(sequences)], 'threshold': 0.05
+            }}
+
+        # Extract features
+        if feature_mode == 'structure' and dot_brackets and len(dot_brackets) == len(sequences):
+            from profile_cluster import extract_profile_features
+            X = extract_profile_features(dot_brackets)
+            k = 0
+        else:
+            X, k, _, _, _ = prepare_features(sequences)
+
+        labels_arr = np.array(labels)
+        perm = permutation_test(X, labels_arr, n_perm=n_perm)
+
+        return {
+            'success': True,
+            'permutation': perm,
+            'kmerSize': k,
+        }
+
+    def handle_network_graph(self, sequences, cluster_ids, data):
+        """Generate network graph data for Cytoscape-style visualization.
+        
+        Computes pairwise cosine similarity. Supports two feature modes:
+        - structure-profile (default): cosine on 48-dim structure profile vectors
+        - kmer: cosine on k-mer frequency vectors
+        
+        Returns nodes (with cluster, sequence, read count) and
+        edges (with similarity weight) above a configurable threshold.
+        """
+        from profile_cluster import extract_profile_features
+        from sklearn.metrics.pairwise import cosine_similarity
+        
+        dot_brackets = data.get('dotBrackets', None)
+        read_counts = data.get('readCounts', None)
+        similarity_threshold = data.get('similarityThreshold', 0.7)
+        max_edges_per_node = data.get('maxEdgesPerNode', 8)
+        max_nodes = data.get('maxNodes', 2000)
+        feature_mode = data.get('featureMode', 'structure-profile')
+        
+        n = len(sequences)
+        
+        # Subsample if too many nodes (keep top by read count, or uniform if no counts)
+        if n > max_nodes:
+            if read_counts and len(read_counts) == n:
+                # Sort by read count descending
+                indices = sorted(range(n), key=lambda i: read_counts[i], reverse=True)[:max_nodes]
+            else:
+                # Uniform subsample
+                step = max(1, n // max_nodes)
+                indices = list(range(0, n, step))[:max_nodes]
+            sequences = [sequences[i] for i in indices]
+            cluster_ids = [cluster_ids[i] for i in indices]
+            if dot_brackets:
+                dot_brackets = [dot_brackets[i] for i in indices]
+            if read_counts:
+                read_counts = [read_counts[i] for i in indices]
+            n = len(sequences)
+        
+        # Get or compute features based on mode
+        if feature_mode == 'kmer':
+            # Use k-mer frequency vectors
+            X, k, _, _, _ = prepare_features(sequences)
+        else:
+            # Structure profile (default)
+            # Get or compute structure profile features
+            if dot_brackets and len(dot_brackets) == n:
+                dbs = dot_brackets
+            else:
+                # Try cache
+                dbs = [_DOTBRACKET_CACHE.get(s, None) for s in sequences]
+                if not all(d is not None for d in dbs):
+                    import urllib.request
+                    try:
+                        req = urllib.request.Request(
+                            'http://localhost:4001/fold',
+                            data=json.dumps({'sequences': sequences, 'gquad': True}).encode(),
+                            headers={'Content-Type': 'application/json'}
+                        )
+                        resp = urllib.request.urlopen(req, timeout=10)
+                        fold_result = json.loads(resp.read())
+                        fold_data = fold_result.get('data', fold_result.get('results', []))
+                        dbs = [r.get('dotBracket', '.' * len(s)) for r, s in zip(fold_data, sequences)]
+                    except Exception:
+                        dbs = ['.' * len(s) for s in sequences]
+        
+            X = extract_profile_features(dbs)
+        
+        # Compute pairwise cosine similarity
+        sim = cosine_similarity(X)
+        
+        # Build nodes
+        nodes = []
+        for i in range(n):
+            nodes.append({
+                'id': i,
+                'clusterId': int(cluster_ids[i]) if cluster_ids[i] is not None else -1,
+                'sequence': sequences[i][:40] + ('...' if len(sequences[i]) > 40 else ''),
+                'count': int(read_counts[i]) if read_counts and i < len(read_counts) else 1,
+            })
+        
+        # Build edges: for each node, keep top max_edges_per_node above threshold
+        edges = []
+        edge_set = set()
+        for i in range(n):
+            # Get similarities to all other nodes
+            sims = [(j, sim[i, j]) for j in range(n) if j != i and sim[i, j] >= similarity_threshold]
+            # Sort by similarity descending, keep top K
+            sims.sort(key=lambda x: x[1], reverse=True)
+            for j, s in sims[:max_edges_per_node]:
+                edge_key = (min(i, j), max(i, j))
+                if edge_key not in edge_set:
+                    edge_set.add(edge_key)
+                    edges.append({
+                        'source': i,
+                        'target': j,
+                        'similarity': float(round(s, 4)),
+                    })
+        
+        # Stats
+        total_possible = n * (n - 1) // 2
+        edge_count = len(edges)
+        
+        return {
+            'success': True,
+            'nodes': nodes,
+            'edges': edges,
+            'stats': {
+                'nodeCount': n,
+                'edgeCount': edge_count,
+                'density': float(round(edge_count / max(total_possible, 1), 6)),
+                'threshold': similarity_threshold,
+                'featureMode': feature_mode,
+            },
+        }
 
     def do_OPTIONS(self):
         self.send_response(200)

@@ -16,16 +16,20 @@ import {
 } from 'recharts'
 import { Download, Image, FileType, Settings2 } from 'lucide-react'
 import { exportElementAsPNG } from '@/lib/export-png'
-import { TSNEChart } from './TSNEChart'
-import { PCAChart } from './PCAChart'
-import { UMAPChart } from './UMAPChart'
-import { SilhouetteChart } from './SilhouetteChart'
 import { DistanceMatrixChart } from './DistanceMatrixChart'
 import type { SequenceCluster } from '@/types/analysis'
 
 interface ClusterChartsProps {
   data: SequenceCluster[]
   featureMode?: string
+  silhouetteScore?: number
+  quality?: string
+  permutation?: {
+    p_values: number[]
+    significant: boolean[]
+    cluster_sizes: number[]
+    threshold: number
+  }
 }
 // Scientific color palette (oklch-based, printable)
 const COLORS = {
@@ -55,17 +59,10 @@ function g4Pass(c: SequenceCluster): number {
   return n
 }
 
-export function ClusterCharts({ data, featureMode }: ClusterChartsProps) {
+export function ClusterCharts({ data, featureMode, silhouetteScore, quality, permutation }: ClusterChartsProps) {
   const chartRef = useRef<HTMLDivElement>(null)
   const [maxVisibleClusters, setMaxVisibleClusters] = useState(0) // 0 = show all
   const [showGlobalSettings, setShowGlobalSettings] = useState(false)
-  const [dimMethod, setDimMethod] = useState<'tsne' | 'pca' | 'umap'>('tsne')
-
-  // Filter out placeholder feature modes
-  const effectiveFeatureMode = useMemo(() => {
-    if (!featureMode || featureMode === 'n/a') return undefined
-    return featureMode
-  }, [featureMode])
 
   // Filter data by global cluster count
   const filteredData = useMemo(() => {
@@ -175,7 +172,7 @@ export function ClusterCharts({ data, featureMode }: ClusterChartsProps) {
           </div>
         </div>
 
-        {/* Global settings panel */}
+        {/* Settings panel description */}
         {showGlobalSettings && (
           <div className="border-b border-border bg-muted/30" style={{ padding: '12px 20px' }}>
             <div className="flex items-center flex-wrap" style={{ gap: 20 }}>
@@ -198,7 +195,7 @@ export function ClusterCharts({ data, featureMode }: ClusterChartsProps) {
                 </span>
               </div>
               <p className="text-[10px] text-muted-foreground italic">
-                Applies to all charts below (t-SNE, Bubble, Heatmap, MFE, Silhouette, Distance Matrix)
+                Applies to all charts below (Bubble, Heatmap, MFE, Distance Matrix)
               </p>
             </div>
           </div>
@@ -206,36 +203,11 @@ export function ClusterCharts({ data, featureMode }: ClusterChartsProps) {
 
         {/* Charts grid */}
         <div ref={chartRef} style={{ padding: '16px 20px' }}>
-          {/* Dimensionality reduction — switchable */}
-          <div style={{ marginBottom: 20 }}>
-            <div className="flex items-center gap-3" style={{ marginBottom: 8 }}>
-              <select
-                value={dimMethod}
-                onChange={(e) => setDimMethod(e.target.value as 'tsne' | 'pca' | 'umap')}
-                className="text-xs border border-border rounded px-2 py-1 bg-background text-foreground cursor-pointer hover:border-primary/50 transition-colors"
-              >
-                <option value="tsne">t-SNE</option>
-                <option value="pca">PCA</option>
-                <option value="umap">UMAP</option>
-              </select>
-            </div>
-            <div style={{ display: dimMethod === 'tsne' ? 'block' : 'none' }}>
-              <TSNEChart data={filteredData} maxVisibleClusters={maxVisibleClusters} featureMode={effectiveFeatureMode} />
-            </div>
-            <div style={{ display: dimMethod === 'pca' ? 'block' : 'none' }}>
-              <PCAChart data={filteredData} maxVisibleClusters={maxVisibleClusters} featureMode={effectiveFeatureMode} />
-            </div>
-            <div style={{ display: dimMethod === 'umap' ? 'block' : 'none' }}>
-              <UMAPChart data={filteredData} maxVisibleClusters={maxVisibleClusters} featureMode={effectiveFeatureMode} />
-            </div>
-          </div>
-
           <div className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: 20 }}>
             <BubbleChart data={filteredData} />
             <ClusterSizeChart data={filteredData} />
             <HeatmapChart data={filteredData} />
             <MFEDistributionChart data={filteredData} />
-            <SilhouetteChart data={filteredData} featureMode={featureMode} />
             <DistanceMatrixChart data={filteredData} />
           </div>
         </div>

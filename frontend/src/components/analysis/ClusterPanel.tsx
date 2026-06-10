@@ -76,6 +76,12 @@ interface ClusterMeta {
   kmerSize: number
   featureMode: string
   variableLen: number
+  permutation?: {
+    p_values: number[]
+    significant: boolean[]
+    cluster_sizes: number[]
+    threshold: number
+  }
 }
 
 interface ClusterPanelProps {
@@ -850,19 +856,20 @@ export function ClusterPanel({
                 </span>
               </div>
 
-              {clusterMeta.silhouetteScore >= 0 && (
+              {clusterMeta.silhouetteScore !== undefined && (
                 <>
                   <span className="w-px h-4 bg-border" />
                   <div className="flex items-center" style={{ gap: 6 }}>
                     <span className="text-xs text-muted-foreground font-medium">Silhouette:</span>
                     <span
                       className={`text-sm font-bold tabular-nums ${
+                        clusterMeta.silhouetteScore < 0 ? 'text-muted-foreground' :
                         clusterMeta.silhouetteScore > 0.5 ? 'text-emerald-600' :
                         clusterMeta.silhouetteScore > 0.25 ? 'text-blue-600' :
                         'text-amber-600'
                       }`}
                     >
-                      {clusterMeta.silhouetteScore.toFixed(3)}
+                      {clusterMeta.silhouetteScore < 0 ? 'N/A' : clusterMeta.silhouetteScore.toFixed(3)}
                     </span>
                   </div>
                   <span className="w-px h-4 bg-border" />
@@ -870,12 +877,13 @@ export function ClusterPanel({
                     <span className="text-xs text-muted-foreground font-medium">Separation:</span>
                     <span
                       className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
+                        clusterMeta.silhouetteScore < 0 ? 'text-muted-foreground bg-muted/30 border-muted' :
                         clusterMeta.silhouetteScore > 0.5 ? 'text-emerald-700 bg-emerald-500/10 border-emerald-500/30' :
                         clusterMeta.silhouetteScore > 0.25 ? 'text-blue-700 bg-blue-500/10 border-blue-500/30' :
                         'text-amber-700 bg-amber-500/10 border-amber-500/30'
                       }`}
                     >
-                      {clusterMeta.silhouetteScore > 0.5 ? 'Good' : clusterMeta.silhouetteScore > 0.25 ? 'Moderate' : 'Weak'}
+                      {clusterMeta.silhouetteScore < 0 ? 'n/a' : clusterMeta.silhouetteScore > 0.5 ? 'strong' : clusterMeta.silhouetteScore > 0.25 ? 'moderate' : 'weak'}
                     </span>
                   </div>
                 </>
@@ -886,6 +894,26 @@ export function ClusterPanel({
                   <span className="w-px h-4 bg-border" />
                   <span className="text-xs text-muted-foreground">
                     {clusterMeta.kmerSize}-mer {clusterMeta.featureMode === 'hybrid' ? '+ hybrid' : ''} · {clusterMeta.variableLen}bp
+                  </span>
+                </>
+              )}
+
+              {/* 评估空间标签 */}
+              {clusterMeta.featureMode && clusterMeta.featureMode !== 'n/a' && (
+                <>
+                  <span className="w-px h-4 bg-border" />
+                  <span className="flex items-center" style={{ gap: 4 }}>
+                    <span className="text-[10px] text-muted-foreground">评估空间:</span>
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                      clusterMeta.featureMode === 'structure-profile'
+                        ? 'text-purple-600 bg-purple-500/10 border border-purple-500/20'
+                        : clusterMeta.featureMode === 'hybrid'
+                        ? 'text-indigo-600 bg-indigo-500/10 border border-indigo-500/20'
+                        : 'text-cyan-600 bg-cyan-500/10 border border-cyan-500/20'
+                    }`}>
+                      {clusterMeta.featureMode === 'structure-profile' ? '结构轮廓' :
+                       clusterMeta.featureMode === 'hybrid' ? 'k-mer+结构' : 'k-mer'}
+                    </span>
                   </span>
                 </>
               )}
@@ -905,7 +933,13 @@ export function ClusterPanel({
           >
             Visualizations
           </p>
-          <ClusterCharts data={data} featureMode={clusterMeta?.featureMode} />
+          <ClusterCharts
+            data={data}
+            featureMode={clusterMeta?.featureMode}
+            silhouetteScore={clusterMeta?.silhouetteScore}
+            quality={clusterMeta?.quality}
+            permutation={clusterMeta?.permutation}
+          />
         </div>
       </FadeIn>
 

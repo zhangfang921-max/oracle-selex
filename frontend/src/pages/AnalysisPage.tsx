@@ -9,6 +9,7 @@ import {
   BarChart3,
   CheckCircle2,
   ChevronRight,
+  Activity,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,6 +17,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { FadeIn } from '@/components/MotionPrimitives'
 import { OverviewPanel } from '@/components/analysis/OverviewPanel'
 import { ClusterPanel } from '@/components/analysis/ClusterPanel'
+import { ClusterEvaluationFigure } from '@/components/analysis/ClusterEvaluationFigure'
+import { ClusterEvaluationContent } from '@/components/analysis/ClusterEvaluationContent'
+import { ClusterNetworkGraph } from '@/components/analysis/ClusterNetworkGraph'
 import {
   useAnalysisDetail,
   useCluster,
@@ -104,6 +108,8 @@ export default function AnalysisPage() {
   // Profile mode settings
   const [nPermutations, setNPermutations] = useState(1000)
   const [significanceThreshold, setSignificanceThreshold] = useState(0.05)
+  // Selection criterion for auto-optimal modes
+  const [selectionCriterion, setSelectionCriterion] = useState<'silhouette' | 'davies_bouldin' | 'calinski_harabasz'>('silhouette')
 
   // Clustering metadata (which algorithm was selected, quality, etc.)
   interface ClusterMeta {
@@ -114,6 +120,12 @@ export default function AnalysisPage() {
     kmerSize: number
     featureMode: string
     variableLen: number
+    permutation?: {
+      p_values: number[]
+      significant: boolean[]
+      cluster_sizes: number[]
+      threshold: number
+    }
   }
   const [clusterMeta, setClusterMeta] = useState<ClusterMeta | null>(null)
 
@@ -129,6 +141,41 @@ export default function AnalysisPage() {
   // Mutations
   const clusterMutation = useCluster()
   const exportMutation = useExportExcel()
+
+  // Background permutation test runner for sequence/structure modes
+  const permRunner = useCallback(async (sequences: string[], clusters: SequenceCluster[]) => {
+    try {
+      const seqList: string[] = []
+      const clusterIds: number[] = []
+      clusters.forEach((c) => {
+        c.members.forEach((m) => {
+          seqList.push(m.sequence)
+          clusterIds.push(c.id)
+        })
+        if (c.members.length === 0) {
+          seqList.push(c.representative)
+          clusterIds.push(c.id)
+        }
+      })
+      const resp = await fetch('/api/analysis/cluster_permutation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sequences: seqList,
+          clusterIds,
+          nPermutations: 200,
+          featureMode: clusterMode === 'structure' ? 'structure' : 'kmer',
+        }),
+      })
+      if (!resp.ok) return
+      const data = await resp.json()
+      if (data.success && data.permutation) {
+        setClusterMeta((prev) => prev ? { ...prev, permutation: data.permutation } : null)
+      }
+    } catch {
+      // Silently ignore — permutation test is optional
+    }
+  }, [clusterMode])
 
   // Build sequence entries directly from analysis rounds (sorted by read count)
   const getSequenceEntries = useCallback(() => {
@@ -214,6 +261,9 @@ export default function AnalysisPage() {
             method: optimalMethod,
             maxClusters: 30,
             featureMode: 'auto',
+            doPermutationTest: true,
+            nPermutations: 200,
+            selectionCriterion,
             ...(primerMode === 'manual' && forwardPrimer.trim() ? { forwardPrimer: forwardPrimer.trim() } : {}),
             ...(primerMode === 'manual' && reversePrimer.trim() ? { reversePrimer: reversePrimer.trim() } : {}),
           }),
@@ -228,13 +278,14 @@ export default function AnalysisPage() {
 
         // Store clustering metadata for display in results
         setClusterMeta({
-          method: optResult.method,
+          method: `序列聚类 · 自动选优 (${optResult.method})`,
           silhouetteScore: optResult.silhouetteScore,
           quality: optResult.quality || 'unknown',
           numClusters: optResult.numClusters,
           kmerSize: optResult.kmerSize,
           featureMode: optResult.featureMode,
           variableLen: optResult.variableLen,
+          ...(optResult.permutation ? { permutation: optResult.permutation } : {}),
         })
 
         // Step 4+5: G4 + RNA (handled by backend cluster endpoint)
@@ -255,7 +306,7 @@ export default function AnalysisPage() {
 
         await new Promise((r) => setTimeout(r, 600))
         setClusterData(result)
-        toast.success(`Optimal: ${optResult.numClusters} clusters (${optResult.method}, silhouette=${optResult.silhouetteScore?.toFixed(3)})`)
+        toast.success(`序列聚类 · 自动选优: ${optResult.numClusters} clusters (${optResult.method}, silhouette=${optResult.silhouetteScore?.toFixed(3)})`)
         setActiveTab('clusters')
       } catch (err: any) {
         const failIdx = steps.findIndex((s) => s.status === 'running')
@@ -303,6 +354,7 @@ export default function AnalysisPage() {
             significanceThreshold,
             doPermutationTest: true,
             doAbundanceModel: true,
+            selectionCriterion,
           }),
         })
         if (!resp.ok) throw new Error('Profile clustering failed')
@@ -314,16 +366,18 @@ export default function AnalysisPage() {
           detail: `${profileResult.permutation?.significant?.filter(Boolean).length || 0}/${profileResult.n_clusters} significant clusters (p<${significanceThreshold})` })
         setClusterProgress([...steps])
 
+        const silScore = profileResult.metrics?.silhouette || 0
+        const quality = silScore >= 0.5 ? 'strong' : silScore >= 0.25 ? 'moderate' : 'weak'
+
         setClusterMeta({
-          method: `Profile-${profileResult.method}`,
-          silhouetteScore: profileResult.metrics?.silhouette || 0,
-          quality: profileResult.permutation
-            ? `${profileResult.permutation.significant.filter(Boolean).length}/${profileResult.n_clusters} significant`
-            : 'unknown',
+          method: `结构聚类 · 自动选优 (${profileResult.method})`,
+          silhouetteScore: silScore,
+          quality,
           numClusters: profileResult.n_clusters,
           kmerSize: 0,
           featureMode: 'structure-profile',
           variableLen: 0,
+          ...(profileResult.permutation ? { permutation: profileResult.permutation } : {}),
         })
 
         // Step 4+5: G4 + RNA
@@ -343,7 +397,7 @@ export default function AnalysisPage() {
 
         await new Promise((r) => setTimeout(r, 600))
         setClusterData(result)
-        toast.success(`Profile: ${profileResult.n_clusters} clusters (${profileResult.method})`)
+        toast.success(`结构聚类 · 自动选优: ${profileResult.n_clusters} clusters (${profileResult.method})`)
         setActiveTab('clusters')
       } catch (err: any) {
         const failIdx = steps.findIndex((s) => s.status === 'running')
@@ -358,7 +412,7 @@ export default function AnalysisPage() {
     } else {
       let steps: ProgressStep[] = [
         { label: 'Preparing sequences', status: 'pending', detail: `${entries.length} sequences` },
-        { label: 'Running clustering', status: 'pending', detail: `${clusterMode} mode, threshold ${(identityThreshold * 100).toFixed(0)}%` },
+        { label: 'Running clustering', status: 'pending', detail: `${clusterMode === 'sequence' ? '序列聚类 · 手动阈值' : '结构聚类 · 手动阈值'}, threshold ${(identityThreshold * 100).toFixed(0)}%` },
         { label: 'G4 screening & RNA folding', status: 'pending' },
         { label: 'Finalizing results', status: 'pending' },
       ]
@@ -384,7 +438,7 @@ export default function AnalysisPage() {
         await new Promise((r) => setTimeout(r, 600))
         setClusterData(result)
         setClusterMeta({
-          method: clusterMode === 'sequence' ? 'Sequence Identity' : 'Structure (dot-bracket)',
+          method: clusterMode === 'sequence' ? '序列聚类 · 手动阈值' : '结构聚类 · 手动阈值',
           silhouetteScore: -1, // Not applicable for greedy methods
           quality: 'n/a',
           numClusters: result.length,
@@ -392,7 +446,10 @@ export default function AnalysisPage() {
           featureMode: 'n/a',
           variableLen: 0,
         })
-        toast.success(`Grouped into ${result.length} clusters (${clusterMode} mode)`)
+
+        // Kick off permutation test in background (non-blocking)
+        permRunner(entries.map((e: any) => e.sequence), result)
+        toast.success(`Grouped into ${result.length} clusters (${clusterMode === 'sequence' ? '序列聚类' : '结构聚类'} · 手动阈值)`)
         setActiveTab('clusters')
       } catch {
         const failIdx = steps.findIndex((s) => s.status === 'running')
@@ -405,7 +462,7 @@ export default function AnalysisPage() {
         setTimeout(() => setIsOptimalRunning(false), 1500)
       }
     }
-  }, [getSequenceEntries, clusterMutation, clusterMode, identityThreshold, optimalMethod, forwardPrimer, reversePrimer, updateStep])
+  }, [getSequenceEntries, clusterMutation, clusterMode, identityThreshold, optimalMethod, forwardPrimer, reversePrimer, updateStep, permRunner])
 
   const handleExport = useCallback(async () => {
     if (!analysisId) return
@@ -551,6 +608,18 @@ export default function AnalysisPage() {
                   <span className="ml-1.5 text-xs opacity-70 font-normal">({clusterData.length})</span>
                 )}
               </TabsTrigger>
+              <TabsTrigger
+                value="evaluation"
+                className="rounded-lg cursor-pointer font-semibold data-[state=active]:bg-white data-[state=active]:shadow-sm"
+                style={{
+                  fontSize: 'var(--font-size-body)',
+                  padding: '10px 24px',
+                  display: (clusterData.length > 0 && clusterMeta) ? undefined : 'none',
+                }}
+              >
+                <Activity className="w-5 h-5 mr-2" />
+                Evaluation
+              </TabsTrigger>
             </TabsList>
           </FadeIn>
 
@@ -651,8 +720,12 @@ export default function AnalysisPage() {
                     </p>
                     <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-label)', marginTop: 4 }}>
                       {clusterMode === 'auto-optimal'
-                        ? `ML-optimized clustering using k-mer features. Auto-selects algorithm and cluster count for best separation (min reads: ${minReadCount}, top ${topN}).`
-                        : `Group similar sequences by identity or structure (threshold: ${(identityThreshold * 100).toFixed(0)}%, min reads: ${minReadCount}, top ${topN}).`}
+                        ? `序列聚类 · 自动选优 — k-mer 特征，自动选择最优算法和簇数 (min reads: ${minReadCount}, top ${topN})。`
+                        : clusterMode === 'profile'
+                        ? `结构聚类 · 自动选优 — 48维结构轮廓向量，多算法择优 + permutation test (min reads: ${minReadCount}, top ${topN})。`
+                        : clusterMode === 'sequence'
+                        ? `序列聚类 · 手动阈值 — Levenshtein 编辑距离分组 (threshold: ${(identityThreshold * 100).toFixed(0)}%, min reads: ${minReadCount}, top ${topN})。`
+                        : `结构聚类 · 手动阈值 — dot-bracket 字符串匹配分组 (threshold: ${(identityThreshold * 100).toFixed(0)}%, min reads: ${minReadCount}, top ${topN})。`}
                     </p>
                   </div>
                   <div className="flex items-center flex-wrap" style={{ gap: 12 }}>
@@ -661,20 +734,24 @@ export default function AnalysisPage() {
                         <label className="text-xs text-muted-foreground whitespace-nowrap">Mode</label>
                         <select
                           value={clusterMode}
-                          onChange={(e) => setClusterMode(e.target.value as 'sequence' | 'structure' | 'auto-optimal')}
+                          onChange={(e) => setClusterMode(e.target.value as any)}
                           className="h-8 rounded-md border border-input bg-background px-2 text-xs cursor-pointer"
                         >
-                          <option value="auto-optimal">Auto-Optimal (ML)</option>
-                          <option value="sequence">Sequence Identity</option>
-                          <option value="structure">Structure (dot-bracket)</option>
-                          <option value="profile">Structure Profile</option>
+                          <optgroup label="序列聚类">
+                            <option value="sequence">手动阈值 (Sequence Identity)</option>
+                            <option value="auto-optimal">自动选优 (Auto-Optimal ML)</option>
+                          </optgroup>
+                          <optgroup label="结构聚类">
+                            <option value="structure">手动阈值 (dot-bracket)</option>
+                            <option value="profile">自动选优 (Structure Profile)</option>
+                          </optgroup>
                         </select>
                       </div>
                       <span className="text-[10px] text-muted-foreground" style={{ maxWidth: 220 }}>
-                        {clusterMode === 'auto-optimal' && 'Uses k-mer features to find optimal grouping via ML algorithms'}
-                        {clusterMode === 'sequence' && 'Groups sequences by pairwise edit distance (Levenshtein)'}
-                        {clusterMode === 'structure' && 'Groups by predicted RNA secondary structure similarity'}
-                        {clusterMode === 'profile' && 'Structure profile vectors + permutation test + abundance modeling'}
+                        {clusterMode === 'auto-optimal' && '序列聚类 · 自动选优 — k-mer 特征 + ML 算法自动选 K'}
+                        {clusterMode === 'sequence' && '序列聚类 · 手动阈值 — Levenshtein 编辑距离'}
+                        {clusterMode === 'structure' && '结构聚类 · 手动阈值 — dot-bracket 字符串匹配'}
+                        {clusterMode === 'profile' && '结构聚类 · 自动选优 — 48维结构轮廓向量 + ML'}
                       </span>
                     </div>
                     {clusterMode === 'auto-optimal' && (
@@ -706,6 +783,28 @@ export default function AnalysisPage() {
                         </span>
                       </div>
                     )}
+                    {/* Selection criterion dropdown (auto-optimal modes only) */}
+                    {clusterMode === 'auto-optimal' && (
+                      <div className="flex flex-col" style={{ gap: 4 }}>
+                        <div className="flex items-center" style={{ gap: 6 }}>
+                          <label className="text-xs text-muted-foreground whitespace-nowrap">择优方法</label>
+                          <select
+                            value={selectionCriterion}
+                            onChange={(e) => setSelectionCriterion(e.target.value as any)}
+                            className="h-8 rounded-md border border-input bg-background px-2 text-xs cursor-pointer"
+                          >
+                            <option value="silhouette">Silhouette</option>
+                            <option value="davies_bouldin">Davies-Bouldin</option>
+                            <option value="calinski_harabasz">Calinski-Harabasz</option>
+                          </select>
+                        </div>
+                        <span className="text-[10px] text-muted-foreground" style={{ maxWidth: 220 }}>
+                          {selectionCriterion === 'silhouette' && '偏好紧凑球形簇，高值=好'}
+                          {selectionCriterion === 'davies_bouldin' && '不假设簇形状，低值=好，跨算法比较稳定'}
+                          {selectionCriterion === 'calinski_harabasz' && '类间方差/类内方差比，偏好大簇间差异'}
+                        </span>
+                      </div>
+                    )}
                     {clusterMode === 'profile' && (
                       <div className="flex items-center flex-wrap" style={{ gap: 12 }}>
                         <div className="flex items-center" style={{ gap: 6 }}>
@@ -727,6 +826,28 @@ export default function AnalysisPage() {
                             <option value={0.1}>0.10</option>
                           </select>
                         </div>
+                      </div>
+                    )}
+                    {/* Selection criterion dropdown (profile mode) */}
+                    {clusterMode === 'profile' && (
+                      <div className="flex flex-col" style={{ gap: 4 }}>
+                        <div className="flex items-center" style={{ gap: 6 }}>
+                          <label className="text-xs text-muted-foreground whitespace-nowrap">择优方法</label>
+                          <select
+                            value={selectionCriterion}
+                            onChange={(e) => setSelectionCriterion(e.target.value as any)}
+                            className="h-8 rounded-md border border-input bg-background px-2 text-xs cursor-pointer"
+                          >
+                            <option value="silhouette">Silhouette</option>
+                            <option value="davies_bouldin">Davies-Bouldin</option>
+                            <option value="calinski_harabasz">Calinski-Harabasz</option>
+                          </select>
+                        </div>
+                        <span className="text-[10px] text-muted-foreground" style={{ maxWidth: 220 }}>
+                          {selectionCriterion === 'silhouette' && '偏好紧凑球形簇，高值=好'}
+                          {selectionCriterion === 'davies_bouldin' && '不假设簇形状，低值=好，跨算法比较稳定'}
+                          {selectionCriterion === 'calinski_harabasz' && '类间方差/类内方差比，偏好大簇间差异'}
+                        </span>
                       </div>
                     )}
                     {(clusterMode === 'sequence' || clusterMode === 'structure') && (
@@ -835,6 +956,38 @@ export default function AnalysisPage() {
               onGoToEnrichment={() => setActiveTab('overview')}
               clusterMeta={clusterMeta}
             />
+          </TabsContent>
+
+          <TabsContent value="evaluation" style={{ display: (clusterData.length > 0 && clusterMeta) ? undefined : 'none' }}>
+            <FadeIn>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+                {/* Cluster Quality Evaluation: silhouette, permutation, dim-reduction */}
+                <ClusterEvaluationContent
+                  data={clusterData}
+                  featureMode={clusterMeta?.featureMode}
+                  silhouetteScore={clusterMeta?.silhouetteScore ?? -1}
+                  quality={clusterMeta?.quality ?? 'n/a'}
+                  permutation={clusterMeta?.permutation}
+                />
+
+                {/* Approach A: Structure-Profile UMAP + Quality Overlay */}
+                <ClusterEvaluationFigure
+                  data={clusterData}
+                  silhouetteScore={clusterMeta?.silhouetteScore ?? -1}
+                  quality={clusterMeta?.quality ?? 'n/a'}
+                  permutation={clusterMeta?.permutation}
+                />
+
+                {/* Approach B: Network Graph */}
+                <ClusterNetworkGraph
+                  data={clusterData}
+                  silhouetteScore={clusterMeta?.silhouetteScore ?? -1}
+                  quality={clusterMeta?.quality ?? 'n/a'}
+                  permutation={clusterMeta?.permutation}
+                  featureMode={clusterMeta?.featureMode}
+                />
+              </div>
+            </FadeIn>
           </TabsContent>
         </Tabs>
       </div>
