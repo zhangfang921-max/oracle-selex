@@ -233,18 +233,18 @@ export function ClusterNetworkGraph({
     await exportElementAsPNG(svgRef.current, 'cluster_network_graph.png')
   }, [])
 
-  // Clear network when cluster count changes (forces re-fetch)
+  // Re-fetch when cluster count slider changes
   useEffect(() => {
     setNetwork(null)
     setSimPositions(null)
   }, [maxVisibleClusters])
 
-  // Auto-fetch on first render or when filteredData changes
+  // Auto-fetch when network cleared or on first load
   useEffect(() => {
-    if (filteredData.length >= 2 && !network && !loading) {
+    if (!network && !loading && filteredData.length >= 2) {
       fetchNetwork(simThreshold, maxEdges)
     }
-  }, [filteredData, network, loading, fetchNetwork, simThreshold, maxEdges])
+  }, [network])
 
   // Node radius scale
   const nodeRadii = useMemo(() => {
