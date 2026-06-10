@@ -167,9 +167,9 @@ export function ClusterNetworkGraph({
   const [zoom, setZoom] = useState(1.0)
   const svgRef = useRef<HTMLDivElement>(null)
 
-  // SVG dimensions
-  const svgW = 800
-  const svgH = 600
+  // SVG dimensions — square canvas avoids rectangular bias in force layout
+  const svgW = 700
+  const svgH = 700
 
   const fetchNetwork = useCallback(async (threshold: number, maxE: number) => {
     if (data.length < 2) return
@@ -426,7 +426,7 @@ export function ClusterNetworkGraph({
             </div>
 
             <div className="rounded-lg border border-border overflow-auto bg-background"
-              style={{ maxHeight: zoom > 1 ? 600 * zoom : 600 }}>
+              style={{ maxHeight: zoom > 1 ? 700 * zoom : 700 }}>
               <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top left', width: svgW, height: svgH }}>
               <svg width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} style={{ display: 'block' }}>
                 {/* Background */}
