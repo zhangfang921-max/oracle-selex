@@ -23,6 +23,8 @@ interface ClusterEvaluationContentProps {
   silhouetteScore: number
   quality: string
   permutation?: PermutationData
+  maxVisibleClusters: number
+  onMaxVisibleClustersChange: (v: number) => void
 }
 
 export function ClusterEvaluationContent({
@@ -31,21 +33,16 @@ export function ClusterEvaluationContent({
   silhouetteScore,
   quality,
   permutation,
+  maxVisibleClusters,
+  onMaxVisibleClustersChange,
 }: ClusterEvaluationContentProps) {
   const [dimMethod, setDimMethod] = useState<'tsne' | 'pca' | 'umap'>('tsne')
   const [shapeMode, setShapeMode] = useState<'auto' | 'circle'>('auto')
-  const [maxVisibleClusters, setMaxVisibleClusters] = useState(0) // 0 = all
 
   const effectiveFeatureMode = useMemo(() => {
     if (!featureMode || featureMode === 'n/a') return undefined
     return featureMode
   }, [featureMode])
-
-  // Filter data by cluster count
-  const filteredData = useMemo(() => {
-    if (maxVisibleClusters <= 0 || maxVisibleClusters >= data.length) return data
-    return data.slice(0, maxVisibleClusters)
-  }, [data, maxVisibleClusters])
 
   if (data.length === 0) return null
 
@@ -122,7 +119,7 @@ export function ClusterEvaluationContent({
               value={maxVisibleClusters || data.length}
               onChange={(e) => {
                 const v = Number(e.target.value)
-                setMaxVisibleClusters(v >= data.length ? 0 : v)
+                onMaxVisibleClustersChange(v >= data.length ? 0 : v)
               }}
               className="w-24 h-1.5 cursor-pointer accent-primary"
             />

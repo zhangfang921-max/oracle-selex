@@ -113,6 +113,9 @@ export default function AnalysisPage() {
   // Min clusters for DB/CH (prevents collapsing to K=2)
   const [minClusters, setMinClusters] = useState(2)
 
+  // Shared cluster visibility slider (used by evaluation + figure)
+  const [maxVisibleClusters, setEvalMaxClusters] = useState(0)
+
   // Clustering metadata (which algorithm was selected, quality, etc.)
   interface ClusterMeta {
     method: string
@@ -982,6 +985,8 @@ export default function AnalysisPage() {
                   silhouetteScore={clusterMeta?.silhouetteScore ?? -1}
                   quality={clusterMeta?.quality ?? 'n/a'}
                   permutation={clusterMeta?.permutation}
+                  maxVisibleClusters={maxVisibleClusters}
+                  onMaxVisibleClustersChange={setEvalMaxClusters}
                 />
 
                 {/* Approach A: Structure-Profile UMAP + Quality Overlay */}
@@ -991,6 +996,7 @@ export default function AnalysisPage() {
                   quality={clusterMeta?.quality ?? 'n/a'}
                   permutation={clusterMeta?.permutation}
                   featureMode={clusterMeta?.featureMode}
+                  maxVisibleClusters={maxVisibleClusters}
                 />
 
                 {/* Approach B: Network Graph */}

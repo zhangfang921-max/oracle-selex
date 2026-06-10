@@ -164,6 +164,7 @@ export function ClusterNetworkGraph({
   const [showSettings, setShowSettings] = useState(false)
   const [simThreshold, setSimThreshold] = useState(0.7)
   const [maxEdges, setMaxEdges] = useState(8)
+  const [zoom, setZoom] = useState(1.0)
   const svgRef = useRef<HTMLDivElement>(null)
 
   // SVG dimensions
@@ -286,6 +287,13 @@ export function ClusterNetworkGraph({
                 style={{ padding: '5px 10px', gap: 4 }}>
                 <Download size={12} /> PNG
               </button>
+              <button onClick={() => setZoom(z => Math.max(0.3, z - 0.15))}
+                className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+                style={{ padding: '5px 8px' }} title="Zoom out">−</button>
+              <span className="text-[10px] text-muted-foreground tabular-nums" style={{ minWidth: 32, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
+              <button onClick={() => setZoom(z => Math.min(3.0, z + 0.15))}
+                className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+                style={{ padding: '5px 8px' }} title="Zoom in">+</button>
             </>
           )}
           {!network && !loading && (
@@ -417,8 +425,10 @@ export function ClusterNetworkGraph({
               </span>
             </div>
 
-            <div className="rounded-lg border border-border overflow-hidden bg-background">
-              <svg width="100%" height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} style={{ display: 'block' }}>
+            <div className="rounded-lg border border-border overflow-auto bg-background"
+              style={{ maxHeight: zoom > 1 ? 600 * zoom : 600 }}>
+              <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top left', width: svgW, height: svgH }}>
+              <svg width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} style={{ display: 'block' }}>
                 {/* Background */}
                 <rect width={svgW} height={svgH} fill="var(--background)" />
 
@@ -458,6 +468,7 @@ export function ClusterNetworkGraph({
                   )
                 })}
               </svg>
+              </div>
             </div>
 
             {/* Legend */}
