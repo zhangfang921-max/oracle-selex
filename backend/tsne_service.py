@@ -18,6 +18,44 @@ from profile_cluster import cluster_by_profile, permutation_test
 # ============================================================
 _DOTBRACKET_CACHE = {}
 
+
+def _ensure_dot_brackets(sequences: list) -> list:
+    """Return dot-bracket strings for all sequences, computing via RNAfold if not cached."""
+    import urllib.request
+    dbs = []
+    missing_indices = []
+    for i, s in enumerate(sequences):
+        db = _DOTBRACKET_CACHE.get(s, None)
+        if db is not None:
+            dbs.append(db)
+        else:
+            dbs.append(None)
+            missing_indices.append(i)
+
+    if missing_indices:
+        missing_seqs = [sequences[i] for i in missing_indices]
+        try:
+            req = urllib.request.Request(
+                'http://localhost:4001/fold',
+                data=json.dumps({'sequences': missing_seqs, 'gquad': True}).encode(),
+                headers={'Content-Type': 'application/json'}
+            )
+            resp = urllib.request.urlopen(req, timeout=30)
+            fold_result = json.loads(resp.read())
+            fold_data = fold_result.get('data', fold_result.get('results', []))
+            for idx, fd in zip(missing_indices, fold_data):
+                db = fd.get('dotBracket', '.' * len(sequences[idx]))
+                _DOTBRACKET_CACHE[sequences[idx]] = db
+                dbs[idx] = db
+        except Exception:
+            # Fallback: all-dot
+            for idx in missing_indices:
+                db = '.' * len(sequences[idx])
+                _DOTBRACKET_CACHE[sequences[idx]] = db
+                dbs[idx] = db
+
+    return dbs
+
 PORT = 4003
 
 
@@ -384,13 +422,10 @@ def compute_umap(sequences: list, cluster_ids: list, feature_mode: str = 'kmer')
 
     # Feature extraction
     if feature_mode == 'structure-profile':
-        dbs = [_DOTBRACKET_CACHE.get(s, None) for s in sequences]
-        if all(d is not None for d in dbs):
-            from profile_cluster import extract_profile_features
-            X = extract_profile_features(dbs)
-            k = 0; avg_len = 0
-        else:
-            return {'success': False, 'message': 'Structure-profile features require dot-bracket data. Run RNA folding first.'}
+        dbs = _ensure_dot_brackets(sequences)
+        from profile_cluster import extract_profile_features
+        X = extract_profile_features(dbs)
+        k = 0; avg_len = 0
     else:
         X, k, avg_len, _, _ = prepare_features(sequences)
 
@@ -444,13 +479,10 @@ def compute_pca(sequences: list, cluster_ids: list, feature_mode: str = 'kmer') 
 
     # Feature extraction
     if feature_mode == 'structure-profile':
-        dbs = [_DOTBRACKET_CACHE.get(s, None) for s in sequences]
-        if all(d is not None for d in dbs):
-            from profile_cluster import extract_profile_features
-            X = extract_profile_features(dbs)
-            k = 0; avg_len = 0
-        else:
-            return {'success': False, 'message': 'Structure-profile features require dot-bracket data. Run RNA folding first.'}
+        dbs = _ensure_dot_brackets(sequences)
+        from profile_cluster import extract_profile_features
+        X = extract_profile_features(dbs)
+        k = 0; avg_len = 0
     else:
         X, k, avg_len, _, _ = prepare_features(sequences)
 

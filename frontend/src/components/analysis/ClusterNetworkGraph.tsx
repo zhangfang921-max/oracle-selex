@@ -431,7 +431,7 @@ export function ClusterNetworkGraph({
                   return (
                     <line key={`e-${i}`}
                       x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                      stroke="var(--border)" strokeWidth={w} opacity={0.35}
+                      stroke="var(--muted-foreground)" strokeWidth={w} opacity={0.25}
                     />
                   )
                 })}
