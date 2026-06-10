@@ -78,7 +78,7 @@ function runForceSimulation(
   const alpha_decay = 1 / (iterations + 1)
   const repulsionStrength = 1200
   const attractionStrength = 0.008
-  const gravityStrength = 0.02
+  const gravityStrength = 0.005
   const maxSpeed = 8
 
   for (let iter = 0; iter < iterations; iter++) {
@@ -210,7 +210,7 @@ export function ClusterNetworkGraph({
       if (!result.success) throw new Error(result.message)
       setNetwork(result)
       // Run force simulation
-      const pos = runForceSimulation(result.nodes, result.edges, svgW, svgH)
+      const pos = runForceSimulation(result.nodes, result.edges, svgW, svgH, 500)
       setSimPositions(pos)
     } catch (err: any) { setError(err.message) }
     finally { setLoading(false) }
