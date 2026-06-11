@@ -288,10 +288,10 @@
   --sidebar-accent: oklch(0.22 0.03 145 / 0.8);
   --sidebar-accent-foreground: oklch(0.95 0 0);
   --sidebar-border: oklch(1 0 0 / 0.08);
-  --sidebar-ring: oklch(0.60 0.15 265);
+  --sidebar-ring: oklch(0.65 0.22 145);
 
-  /* === Hero 区域 === */
-  --hero: oklch(0.18 0.06 265 / 0.95);
+  /* === Hero 区域 — deep lime === */
+  --hero: oklch(0.20 0.08 145 / 0.95);
   --hero-foreground: oklch(0.95 0 0);
 }
 
@@ -307,9 +307,9 @@
     -moz-osx-font-smoothing: grayscale;
     /* Glassmorphism: subtle mesh gradient background */
     background-image:
-      radial-gradient(ellipse at 20% 0%, oklch(0.85 0.08 265 / 0.15) 0%, transparent 50%),
-      radial-gradient(ellipse at 80% 100%, oklch(0.85 0.10 320 / 0.10) 0%, transparent 50%),
-      radial-gradient(ellipse at 50% 50%, oklch(0.90 0.05 200 / 0.08) 0%, transparent 60%);
+      radial-gradient(ellipse at 20% 0%, oklch(0.88 0.18 145 / 0.12) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 100%, oklch(0.85 0.16 75 / 0.10) 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 50%, oklch(0.92 0.06 145 / 0.06) 0%, transparent 60%);
     background-attachment: fixed;
   }
   h1, h2, h3 {

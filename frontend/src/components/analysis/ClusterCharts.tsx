@@ -33,7 +33,7 @@ interface ClusterChartsProps {
 }
 // Scientific color palette (oklch-based, printable)
 const COLORS = {
-  g4pos: 'oklch(0.65 0.18 160)',
+  g4pos: 'oklch(0.65 0.22 145)',
   g4neg: 'oklch(0.6 0.03 260)',
   primary: 'oklch(0.55 0.18 260)',
   accent: 'oklch(0.6 0.2 25)',

@@ -19,7 +19,7 @@ interface EnrichmentChartProps {
 const COLORS = [
   'oklch(0.55 0.18 260)',
   'oklch(0.6 0.2 25)',
-  'oklch(0.65 0.16 165)',
+  'oklch(0.65 0.22 145)',
   'oklch(0.75 0.17 80)',
   'oklch(0.55 0.2 310)',
   'oklch(0.5 0.15 200)',

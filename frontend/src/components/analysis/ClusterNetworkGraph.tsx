@@ -145,7 +145,7 @@ function runForceSimulation(
 
 /* ─── quality helpers ──────────────────────────────────────────── */
 function qualityColor(level: string): string {
-  if (level === 'strong') return 'oklch(0.65 0.18 155)'
+  if (level === 'strong') return 'oklch(0.65 0.22 145)'
   if (level === 'moderate') return 'oklch(0.55 0.18 260)'
   return 'oklch(0.6 0.18 25)'
 }
@@ -369,7 +369,7 @@ export function ClusterNetworkGraph({
                 ({featureMode === 'structure-profile' ? 'cosine similarity on 48-dim structure profile vectors' : featureMode === 'kmer' ? 'cosine similarity on k-mer frequency vectors' : 'cosine similarity'}).
                 Node size = abundance, node color = cluster, edge = {featureMode === 'structure-profile' ? 'structural' : 'sequence'} similarity.
               </p>
-              <p className="text-xs font-medium" style={{ marginTop: 8, color: 'oklch(0.65 0.18 155)' }}>
+              <p className="text-xs font-medium" style={{ marginTop: 8, color: 'oklch(0.65 0.22 145)' }}>
                 First permutation-test-validated SELEX clustering — visualized as {featureMode === 'structure-profile' ? 'structure' : 'sequence'} network
               </p>
             </div>
@@ -412,9 +412,9 @@ export function ClusterNetworkGraph({
               </div>
               {permutation && (
                 <div className="flex items-center" style={{ gap: 5 }}>
-                  <FlaskConical size={13} style={{ color: 'oklch(0.65 0.18 155)' }} />
+                  <FlaskConical size={13} style={{ color: 'oklch(0.65 0.22 145)' }} />
                   <span className="text-xs">
-                    Permutation: <strong style={{ color: 'oklch(0.65 0.18 155)' }}>
+                    Permutation: <strong style={{ color: 'oklch(0.65 0.22 145)' }}>
                       {permutation.significant.filter(Boolean).length}/{permutation.significant.length} sig
                     </strong>
                   </span>
@@ -434,7 +434,7 @@ export function ClusterNetworkGraph({
                 )}
               </span>
               <span className="text-[10px] font-semibold rounded-full px-2 py-0.5"
-                style={{ background: 'oklch(0.65 0.18 155 / 0.1)', color: 'oklch(0.65 0.18 155)', marginLeft: 'auto' }}>
+                style={{ background: 'oklch(0.65 0.22 145 / 0.1)', color: 'oklch(0.65 0.22 145)', marginLeft: 'auto' }}>
                 First permutation-test-validated SELEX clustering
               </span>
             </div>

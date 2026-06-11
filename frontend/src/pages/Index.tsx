@@ -55,7 +55,7 @@ export default function Index() {
         <div
           className="absolute inset-0"
           style={{
-            background: 'radial-gradient(ellipse at 30% 20%, oklch(0.5 0.2 265 / 0.3) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.5 0.15 320 / 0.2) 0%, transparent 50%)',
+            background: 'radial-gradient(ellipse at 30% 20%, oklch(0.55 0.22 145 / 0.30) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.55 0.18 75 / 0.15) 0%, transparent 50%)',
           }}
         />
 
