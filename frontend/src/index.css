@@ -135,28 +135,28 @@
   --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* === 背景颜色 — warm green-teal base === */
-  --background: oklch(0.97 0.01 165);
-  --foreground: oklch(0.15 0.02 160);
+  --background: oklch(0.97 0.01 145);
+  --foreground: oklch(0.15 0.02 140);
 
   /* === 卡片 — translucent glass === */
   --card: oklch(1 0 0 / 0.7);
-  --card-foreground: oklch(0.15 0.02 160);
+  --card-foreground: oklch(0.15 0.02 140);
 
   /* === 弹出层 === */
   --popover: oklch(1 0 0 / 0.85);
-  --popover-foreground: oklch(0.15 0.02 160);
+  --popover-foreground: oklch(0.15 0.02 140);
 
   /* === 主色调 — vibrant emerald-green === */
-  --primary: oklch(0.63 0.14 165);
+  --primary: oklch(0.65 0.22 145);
   --primary-foreground: oklch(0.99 0 0);
 
   /* === 次要色 — translucent === */
-  --secondary: oklch(0.92 0.02 165 / 0.6);
-  --secondary-foreground: oklch(0.25 0.06 165);
+  --secondary: oklch(0.92 0.02 145 / 0.6);
+  --secondary-foreground: oklch(0.25 0.06 145);
 
   /* === 柔和色 === */
-  --muted: oklch(0.94 0.01 165 / 0.5);
-  --muted-foreground: oklch(0.45 0.02 165);
+  --muted: oklch(0.94 0.01 145 / 0.5);
+  --muted-foreground: oklch(0.45 0.02 145);
 
   /* === 强调色 — warm amber-gold === */
   --accent: oklch(0.68 0.20 75);
@@ -166,12 +166,12 @@
   --destructive: oklch(0.60 0.24 25);
 
   /* === 边框和输入框 — subtle glass edges === */
-  --border: oklch(0.80 0.01 165 / 0.4);
-  --input: oklch(0.92 0.01 165 / 0.5);
-  --ring: oklch(0.63 0.14 165 / 0.5);
+  --border: oklch(0.80 0.01 145 / 0.4);
+  --input: oklch(0.92 0.01 145 / 0.5);
+  --ring: oklch(0.65 0.22 145 / 0.5);
 
   /* === 功能颜色 === */
-  --success: oklch(0.65 0.14 165);
+  --success: oklch(0.68 0.22 145);
   --success-foreground: oklch(0.99 0 0);
   --warning: oklch(0.72 0.17 65);
   --warning-foreground: oklch(0.18 0 0);
@@ -180,29 +180,29 @@
 
   /* === 主题特色颜色 === */
   --theme-red: oklch(0.60 0.24 25);
-  --theme-green: oklch(0.63 0.14 165);
+  --theme-green: oklch(0.65 0.22 145);
   --theme-gold: oklch(0.72 0.17 75);
   --theme-blue: oklch(0.55 0.18 250);
 
   /* === 图表颜色 — emerald-amber palette === */
-  --chart-1: oklch(0.63 0.14 165);
+  --chart-1: oklch(0.65 0.22 145);
   --chart-2: oklch(0.68 0.20 75);
-  --chart-3: oklch(0.65 0.14 165);
+  --chart-3: oklch(0.68 0.20 145);
   --chart-4: oklch(0.72 0.17 65);
   --chart-5: oklch(0.60 0.20 310);
 
   /* === 侧边栏 — dark emerald === */
-  --sidebar: oklch(0.15 0.04 165 / 0.95);
+  --sidebar: oklch(0.15 0.04 145 / 0.95);
   --sidebar-foreground: oklch(0.94 0 0);
-  --sidebar-primary: oklch(0.68 0.14 165);
+  --sidebar-primary: oklch(0.70 0.22 145);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.25 0.06 165 / 0.8);
+  --sidebar-accent: oklch(0.25 0.06 145 / 0.8);
   --sidebar-accent-foreground: oklch(0.94 0 0);
   --sidebar-border: oklch(1 0 0 / 0.08);
-  --sidebar-ring: oklch(0.63 0.14 165);
+  --sidebar-ring: oklch(0.65 0.22 145);
 
   /* === Hero 区域 — deep emerald gradient === */
-  --hero: oklch(0.25 0.10 165);
+  --hero: oklch(0.25 0.10 145);
   --hero-foreground: oklch(0.99 0 0);
 }
 
@@ -219,32 +219,32 @@
 
   /* === Glass tokens (dark) === */
   --glass-blur: 20px;
-  --glass-bg: oklch(0.2 0.02 165 / 0.6);
+  --glass-bg: oklch(0.2 0.02 145 / 0.6);
   --glass-border: oklch(1 0 0 / 0.1);
   --glass-highlight: oklch(1 0 0 / 0.06);
 
   /* === 背景颜色 === */
-  --background: oklch(0.13 0.02 165);
+  --background: oklch(0.13 0.02 145);
   --foreground: oklch(0.95 0 0);
 
   /* === 卡片 === */
-  --card: oklch(0.18 0.02 165 / 0.7);
+  --card: oklch(0.18 0.02 145 / 0.7);
   --card-foreground: oklch(0.95 0 0);
 
   /* === 弹出层 === */
-  --popover: oklch(0.20 0.02 165 / 0.85);
+  --popover: oklch(0.20 0.02 145 / 0.85);
   --popover-foreground: oklch(0.95 0 0);
 
   /* === 主色调 === */
-  --primary: oklch(0.72 0.14 165);
+  --primary: oklch(0.74 0.22 145);
   --primary-foreground: oklch(0.12 0 0);
 
   /* === 次要色 === */
-  --secondary: oklch(0.25 0.03 165 / 0.6);
+  --secondary: oklch(0.25 0.03 145 / 0.6);
   --secondary-foreground: oklch(0.95 0 0);
 
   /* === 柔和色 === */
-  --muted: oklch(0.25 0.02 165 / 0.5);
+  --muted: oklch(0.25 0.02 145 / 0.5);
   --muted-foreground: oklch(0.70 0 0);
 
   /* === 强调色 === */
@@ -257,10 +257,10 @@
   /* === 边框和输入框 === */
   --border: oklch(1 0 0 / 0.10);
   --input: oklch(1 0 0 / 0.12);
-  --ring: oklch(0.72 0.14 165 / 0.5);
+  --ring: oklch(0.74 0.22 145 / 0.5);
 
   /* === 功能颜色 === */
-  --success: oklch(0.68 0.14 165);
+  --success: oklch(0.72 0.20 145);
   --success-foreground: oklch(0.12 0 0);
   --warning: oklch(0.80 0.16 65);
   --warning-foreground: oklch(0.12 0 0);
@@ -269,23 +269,23 @@
 
   /* === 主题特色颜色 === */
   --theme-red: oklch(0.65 0.22 25);
-  --theme-green: oklch(0.68 0.14 165);
+  --theme-green: oklch(0.72 0.20 145);
   --theme-gold: oklch(0.80 0.16 75);
   --theme-blue: oklch(0.65 0.18 250);
 
   /* === 图表颜色 === */
-  --chart-1: oklch(0.70 0.14 165);
+  --chart-1: oklch(0.72 0.22 145);
   --chart-2: oklch(0.72 0.20 75);
-  --chart-3: oklch(0.68 0.14 165);
+  --chart-3: oklch(0.72 0.20 145);
   --chart-4: oklch(0.80 0.16 75);
   --chart-5: oklch(0.70 0.18 310);
 
   /* === 侧边栏 === */
-  --sidebar: oklch(0.15 0.03 165 / 0.9);
+  --sidebar: oklch(0.15 0.03 145 / 0.9);
   --sidebar-foreground: oklch(0.95 0 0);
-  --sidebar-primary: oklch(0.68 0.14 165);
+  --sidebar-primary: oklch(0.70 0.22 145);
   --sidebar-primary-foreground: oklch(0.95 0 0);
-  --sidebar-accent: oklch(0.22 0.03 165 / 0.8);
+  --sidebar-accent: oklch(0.22 0.03 145 / 0.8);
   --sidebar-accent-foreground: oklch(0.95 0 0);
   --sidebar-border: oklch(1 0 0 / 0.08);
   --sidebar-ring: oklch(0.60 0.15 265);
