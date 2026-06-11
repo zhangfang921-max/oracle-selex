@@ -112,6 +112,8 @@ export default function AnalysisPage() {
   const [selectionCriterion, setSelectionCriterion] = useState<'silhouette' | 'davies_bouldin' | 'calinski_harabasz'>('silhouette')
   // Min clusters for DB/CH (prevents collapsing to K=2)
   const [minClusters, setMinClusters] = useState(2)
+  // Two-stage clustering: high-abundance anchor threshold (0=disabled, 0-1=percentile, >=2=absolute)
+  const [abundanceThreshold, setAbundanceThreshold] = useState(0)
 
   // Shared cluster visibility slider (used by evaluation + figure)
   const [maxVisibleClusters, setEvalMaxClusters] = useState(0)
@@ -248,6 +250,7 @@ export default function AnalysisPage() {
         steps = updateStep(steps, 0, { status: 'running' })
         setClusterProgress([...steps])
         const sequences = entries.map((e) => e.sequence)
+        const readCounts = entries.map((e) => e.totalReads)
         await new Promise((r) => setTimeout(r, 300))
         steps = updateStep(steps, 0, { status: 'done', detail: `${sequences.length} sequences ready` })
         setClusterProgress([...steps])
@@ -270,6 +273,7 @@ export default function AnalysisPage() {
             doPermutationTest: true,
             nPermutations: 1000,
             selectionCriterion,
+            ...(abundanceThreshold > 0 ? { readCounts, abundanceThreshold } : {}),
             ...(primerMode === 'manual' && forwardPrimer.trim() ? { forwardPrimer: forwardPrimer.trim() } : {}),
             ...(primerMode === 'manual' && reversePrimer.trim() ? { reversePrimer: reversePrimer.trim() } : {}),
           }),
@@ -361,6 +365,7 @@ export default function AnalysisPage() {
             doPermutationTest: true,
             doAbundanceModel: true,
             selectionCriterion,
+            ...(abundanceThreshold > 0 ? { abundanceThreshold } : {}),
           }),
         })
         if (!resp.ok) throw new Error('Profile clustering failed')
@@ -902,6 +907,25 @@ export default function AnalysisPage() {
                         onChange={(e) => setTopN(Number(e.target.value))}
                         className="w-20 h-8 text-xs"
                       />
+                    </div>
+                    <div className="flex items-center" style={{ gap: 6 }}>
+                      <label className="text-xs text-muted-foreground whitespace-nowrap">
+                        {abundanceThreshold === 0 ? 'Abundance' : `Top ${Math.round((1 - abundanceThreshold) * 100)}%`}
+                      </label>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={abundanceThreshold === 0 ? 0 : Math.round((1 - abundanceThreshold) * 100)}
+                        onChange={(e) => {
+                          const pct = Number(e.target.value)
+                          setAbundanceThreshold(pct === 0 ? 0 : 1 - pct / 100)
+                        }}
+                        className="w-20 h-2 cursor-pointer accent-primary"
+                      />
+                      <span className="text-xs font-mono text-muted-foreground w-10">
+                        {abundanceThreshold === 0 ? 'off' : `Top ${Math.round((1 - abundanceThreshold) * 100)}%`}
+                      </span>
                     </div>
                     <Button onClick={runClustering} className="cursor-pointer" size="sm">
                       <Layers className="w-4 h-4 mr-1" />

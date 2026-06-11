@@ -430,6 +430,7 @@ def cluster_by_profile(sequences: List[str],
                        do_permutation_test: bool = True,
                        do_abundance_model: bool = True,
                        selection_criterion: str = 'davies_bouldin',
+                       abundance_threshold: int = 0,
                        ) -> Dict:
     """
     Structure Profile 聚类主入口。
@@ -437,12 +438,13 @@ def cluster_by_profile(sequences: List[str],
     Args:
         sequences: RNA 序列列表
         dot_brackets: ViennaRNA 预测的 dot-bracket 列表
-        read_counts: 每条的 read count（用于丰度建模）
+        read_counts: 每条的 read count（用于丰度建模 + 两阶段聚类）
         max_clusters: 最大簇数
         n_permutations: permutation test 次数
         significance_threshold: 显著性阈值
         do_permutation_test: 是否做显著性检验
         do_abundance_model: 是否做丰度建模
+        abundance_threshold: 两阶段聚类阈值（0=禁用, int=绝对值, 0-1=分位数）
 
     Returns:
         {
@@ -452,8 +454,8 @@ def cluster_by_profile(sequences: List[str],
             'n_sequences': 500,
             'labels': [0, 1, 0, 2, ...],
             'metrics': {...},
-            'permutation': {...},     # (如果 do_permutation_test)
-            'abundance': {...},       # (如果 do_abundance_model)
+            'permutation': {...},
+            'abundance': {...},
             'all_results': [...]
         }
     """
@@ -463,6 +465,36 @@ def cluster_by_profile(sequences: List[str],
 
     # Step 1: 提取结构轮廓向量
     features = extract_profile_features(dot_brackets)
+
+    # === Two-stage clustering: high-abundance anchors + low-abundance assignment ===
+    low_indices = []
+    high_indices = list(range(n))
+    features_full = features
+    dot_brackets_full = dot_brackets
+    sequences_full = sequences
+    n_full = n
+
+    if read_counts and abundance_threshold > 0 and len(read_counts) == n:
+        rc = np.array(read_counts, dtype=float)
+        threshold_val = abundance_threshold
+        if 0 < abundance_threshold < 1:
+            threshold_val = float(np.percentile(rc, (1 - abundance_threshold) * 100))
+        high_mask = rc >= threshold_val
+        low_mask = ~high_mask
+        high_indices = list(np.where(high_mask)[0])
+        low_indices = list(np.where(low_mask)[0])
+        n_high = len(high_indices)
+        n_low = len(low_indices)
+        print(f'[ProfileCluster] Two-stage: threshold={threshold_val:.1f}, high={n_high}, low={n_low}', flush=True)
+
+        if n_high >= 3:
+            features = features_full[high_indices]
+            dot_brackets = [dot_brackets_full[i] for i in high_indices]
+            sequences = [sequences_full[i] for i in high_indices]
+            n = n_high
+        else:
+            print(f'[ProfileCluster] Too few high-abundance, falling back', flush=True)
+            abundance_threshold = 0
 
     # Step 2: 多算法聚类择优
     cluster_result = run_clustering(features, max_clusters=max_clusters,
@@ -488,6 +520,34 @@ def cluster_by_profile(sequences: List[str],
     if do_abundance_model and read_counts and len(read_counts) == n:
         ab = fit_abundance_model(read_counts, labels)
         result['abundance'] = ab
+
+    # === Phase 2: assign low-abundance sequences to nearest cluster centroid ===
+    if low_indices:
+        from sklearn.metrics.pairwise import euclidean_distances
+        print(f'[ProfileCluster] Phase 2: assigning {len(low_indices)} low-abundance sequences', flush=True)
+        # Compute centroids in full feature space
+        centroids = {}
+        for lbl in set(labels):
+            mask = labels == lbl
+            centroids[lbl] = features_full[high_indices][mask].mean(axis=0)
+        # Assign each low-abundance to nearest centroid
+        low_labels = []
+        for idx in low_indices:
+            seq_vec = features_full[idx].reshape(1, -1)
+            best_lbl = min(centroids.keys(),
+                           key=lambda c: float(euclidean_distances(seq_vec, centroids[c].reshape(1, -1))[0][0]))
+            low_labels.append(best_lbl)
+        # Reconstruct full labels
+        full_labels = [0] * n_full
+        for i, hidx in enumerate(high_indices):
+            full_labels[hidx] = labels[i]
+        for i, lidx in enumerate(low_indices):
+            full_labels[lidx] = low_labels[i]
+        result['labels'] = full_labels
+        result['n_sequences'] = n_full
+        result['nHighAbundance'] = len(high_indices)
+        result['nLowAbundance'] = len(low_indices)
+        result['abundanceThreshold'] = abundance_threshold
 
     return result
 

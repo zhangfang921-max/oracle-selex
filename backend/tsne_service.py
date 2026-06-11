@@ -1177,6 +1177,7 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         do_permutation = data.get('doPermutationTest', True)
         do_abundance = data.get('doAbundanceModel', True)
         selection_criterion = data.get('selectionCriterion', 'davies_bouldin')
+        abundance_threshold = data.get('abundanceThreshold', 0)
 
         # 如果没有提供 dot-brackets，通过 ViennaRNA 微服务预测
         if not dot_brackets:
@@ -1208,6 +1209,7 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             do_permutation_test=do_permutation,
             do_abundance_model=do_abundance,
             selection_criterion=selection_criterion,
+            abundance_threshold=abundance_threshold,
         )
         # Remove debug-only field that causes JSON circular refs
         result.pop('all_results', None)
