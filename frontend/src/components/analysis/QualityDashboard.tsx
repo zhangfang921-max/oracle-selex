@@ -19,6 +19,7 @@ interface PermutationData {
   significant: boolean[]
   cluster_sizes: number[]
   threshold: number
+  nPermutations?: number
   null_distributions?: number[][]
   observed_compactness?: number[]
 }
@@ -38,6 +39,19 @@ interface ScatterPoint {
   pValue: number
   size: number
   significant: boolean
+}
+
+/* ─── p-value formatting: show < when at floor ────────────────── */
+function formatPValue(p: number, nPermutations: number = 1000): string {
+  const floor = 1 / (nPermutations + 1)
+  if (Math.abs(p - floor) < 1e-9) return `p<${floor.toFixed(4)}`
+  return `p=${p.toFixed(4)}`
+}
+
+function formatPValueShort(p: number, nPermutations: number = 1000): string {
+  const floor = 1 / (nPermutations + 1)
+  if (Math.abs(p - floor) < 1e-9) return `<${floor.toFixed(3)}`
+  return p.toFixed(3)
 }
 
 /* ─── quality label helpers ────────────────────────────────────── */
@@ -251,7 +265,7 @@ function PermNullBoxPanel({ permutation }: { permutation: PermutationData }) {
                 <circle cx={cx} cy={obsY} r={4} fill={sig ? 'oklch(0.65 0.22 25)' : 'oklch(0.5 0.1 260)'} />
                 {/* p-value label */}
                 <text x={cx} y={y0 - 6} textAnchor="middle" style={{ fontSize: 9, fill: sig ? 'oklch(0.65 0.22 25)' : 'var(--muted-foreground)', fontWeight: sig ? 700 : 400 }}>
-                  p={pv.toFixed(3)}
+                  {formatPValueShort(pv, permutation.nPermutations || 1000)}
                 </text>
                 {/* cluster label */}
                 <text x={cx} y={mt + ph + 16} textAnchor="middle" style={{ fontSize: 11, fontWeight: 600, fill: 'var(--muted-foreground)' }}>
@@ -381,7 +395,7 @@ export function QualityDashboard({ silhouetteScore, quality, permutation, data, 
                       <div className="bg-background border border-border rounded-lg shadow-md" style={{ padding: '8px 12px', fontSize: 11 }}>
                         <p className="font-semibold">Cluster {d.cluster}</p>
                         <p>Silhouette: {d.silhouette.toFixed(3)} ({qualityLabel(d.silhouette)})</p>
-                        <p>p = {d.pValue.toFixed(4)}</p>
+                        <p>{formatPValue(d.pValue, permutation?.nPermutations || 1000)}</p>
                         <p>{d.size} sequence{d.size !== 1 ? 's' : ''}</p>
                         <p className={d.significant ? 'text-emerald-600 font-semibold' : 'text-muted-foreground'}>
                           {d.significant ? 'Significant ✓' : 'Not significant'}

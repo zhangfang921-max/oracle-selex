@@ -525,7 +525,7 @@ analysisRouter.post('/optimal_cluster', async (req: Request, res: Response) => {
         ...(minClusters ? { minClusters } : {}),
         featureMode: featureMode || 'auto',
         doPermutationTest: doPermutationTest || false,
-        nPermutations: nPermutations || 200,
+        nPermutations: nPermutations || 1000,
         ...(selectionCriterion ? { selectionCriterion } : {}),
         ...(forwardPrimer ? { forwardPrimer } : {}),
         ...(reversePrimer ? { reversePrimer } : {}),

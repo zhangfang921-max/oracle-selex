@@ -652,7 +652,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                                 min_clusters: int = 2,
                                 forward_primer: str = None, reverse_primer: str = None,
                                 structural_scores: list = None, feature_mode: str = 'auto',
-                                do_permutation_test: bool = False, n_permutations: int = 200,
+                                do_permutation_test: bool = False, n_permutations: int = 1000,
                                 selection_criterion: str = 'silhouette') -> dict:
     """
     Compute optimal clustering using k-mer features + ML algorithms.
@@ -984,6 +984,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
         try:
             perm = permutation_test(X, best_labels, n_perm=n_permutations)
             result['permutation'] = perm
+            result['nPermutations'] = n_permutations
         except Exception as e:
             print(f'[OptimalCluster] Permutation test failed: {e}', flush=True)
 
@@ -1141,7 +1142,7 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         Works with sequence mode (k-mer features) or structure mode (dot-bracket features).
         """
         from profile_cluster import permutation_test
-        n_perm = data.get('nPermutations', 200)
+        n_perm = data.get('nPermutations', 1000)
         feature_mode = data.get('featureMode', 'kmer')
         dot_brackets = data.get('dotBrackets', None)
 
@@ -1167,6 +1168,7 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             'success': True,
             'permutation': perm,
             'kmerSize': k,
+            'nPermutations': n_perm,
         }
 
     def handle_network_graph(self, sequences, cluster_ids, data):

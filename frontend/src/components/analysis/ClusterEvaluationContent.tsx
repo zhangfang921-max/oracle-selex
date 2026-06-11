@@ -15,6 +15,7 @@ interface PermutationData {
   significant: boolean[]
   cluster_sizes: number[]
   threshold: number
+  nPermutations?: number
 }
 
 interface ClusterEvaluationContentProps {

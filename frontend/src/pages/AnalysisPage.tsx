@@ -168,7 +168,7 @@ export default function AnalysisPage() {
         body: JSON.stringify({
           sequences: seqList,
           clusterIds,
-          nPermutations: 200,
+          nPermutations: 1000,
           featureMode: clusterMode === 'structure' ? 'structure' : 'kmer',
         }),
       })
@@ -268,7 +268,7 @@ export default function AnalysisPage() {
             ...(minClusters > 2 ? { minClusters } : {}),
             featureMode: 'auto',
             doPermutationTest: true,
-            nPermutations: 200,
+            nPermutations: 1000,
             selectionCriterion,
             ...(primerMode === 'manual' && forwardPrimer.trim() ? { forwardPrimer: forwardPrimer.trim() } : {}),
             ...(primerMode === 'manual' && reversePrimer.trim() ? { reversePrimer: reversePrimer.trim() } : {}),
