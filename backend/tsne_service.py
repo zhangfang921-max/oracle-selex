@@ -653,7 +653,9 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                                 forward_primer: str = None, reverse_primer: str = None,
                                 structural_scores: list = None, feature_mode: str = 'auto',
                                 do_permutation_test: bool = False, n_permutations: int = 1000,
-                                selection_criterion: str = 'silhouette') -> dict:
+                                selection_criterion: str = 'silhouette',
+                                read_counts: list = None,
+                                abundance_threshold: int = 0) -> dict:
     """
     Compute optimal clustering using k-mer features + ML algorithms.
     Enhanced with GMM, HDBSCAN, Spectral Clustering.
@@ -661,6 +663,10 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
 
     Methods: hierarchical, dbscan, hdbscan, kmeans, gmm, spectral, auto (try all)
     selection_criterion: 'silhouette', 'davies_bouldin', or 'calinski_harabasz'
+
+    Two-stage clustering (when read_counts + abundance_threshold provided):
+      Phase 1: cluster high-abundance sequences (reads >= threshold)
+      Phase 2: assign low-abundance sequences to nearest cluster centroid
     """
     from sklearn.cluster import AgglomerativeClustering, DBSCAN, KMeans, SpectralClustering
     from sklearn.mixture import GaussianMixture
@@ -683,6 +689,37 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
     dist_matrix = cosine_distances(X)
 
     print(f'[OptimalCluster] n={n}, features={X.shape[1]}, mode={fm}, criterion={selection_criterion}', flush=True)
+
+    # === Two-stage clustering: high-abundance anchors + low-abundance assignment ===
+    low_indices = []
+    high_indices = list(range(n))
+    X_full = X
+    sequences_full = sequences
+    n_full = n
+
+    if read_counts and abundance_threshold > 0 and len(read_counts) == n:
+        rc = np.array(read_counts, dtype=float)
+        threshold_val = abundance_threshold
+        # If threshold is between 0 and 1, treat as percentile (e.g. 0.5 = top 50%)
+        if 0 < abundance_threshold < 1:
+            threshold_val = float(np.percentile(rc, (1 - abundance_threshold) * 100))
+        high_mask = rc >= threshold_val
+        low_mask = ~high_mask
+        high_indices = list(np.where(high_mask)[0])
+        low_indices = list(np.where(low_mask)[0])
+        n_high = len(high_indices)
+        n_low = len(low_indices)
+        print(f'[OptimalCluster] Two-stage: threshold={threshold_val:.1f}, high={n_high}, low={n_low}', flush=True)
+
+        if n_high >= 3:
+            # Phase 1: cluster only high-abundance
+            X = X_full[high_indices]
+            n = n_high
+            sequences = [sequences_full[i] for i in high_indices]
+            dist_matrix = cosine_distances(X)
+        else:
+            print(f'[OptimalCluster] Too few high-abundance ({n_high}), falling back to full clustering', flush=True)
+            abundance_threshold = 0  # disable two-stage
 
     # Scoring helper: higher = better for all criteria
     def _eval_score(labels_arr):
@@ -979,6 +1016,41 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
         'n': n,
     }
 
+    # === Phase 2: assign low-abundance sequences to nearest cluster centroid ===
+    if low_indices:
+        print(f'[OptimalCluster] Phase 2: assigning {len(low_indices)} low-abundance sequences', flush=True)
+        # Compute cluster centroids from Phase 1 in full feature space
+        centroids = {}
+        for lbl in set(best_labels):
+            mask = best_labels == lbl
+            centroids[lbl] = X_full[high_indices][mask].mean(axis=0)
+
+        # Assign each low-abundance sequence to nearest centroid
+        low_labels = []
+        for idx in low_indices:
+            seq_vec = X_full[idx]
+            best_lbl = min(centroids.keys(),
+                           key=lambda c: float(cosine_distances([seq_vec], [centroids[c]])[0][0]))
+            low_labels.append(best_lbl)
+
+        # Remap low labels through the same label_map
+        low_final_ids = [label_map[int(l)] for l in low_labels]
+
+        # Reconstruct full final_ids (high + low in original order)
+        full_ids = [None] * n_full
+        for i, hidx in enumerate(high_indices):
+            full_ids[hidx] = final_ids[i]
+        for i, lidx in enumerate(low_indices):
+            full_ids[lidx] = low_final_ids[i]
+
+        result['clusterIds'] = full_ids
+        result['n'] = n_full
+        result['nHighAbundance'] = len(high_indices)
+        result['nLowAbundance'] = len(low_indices)
+        result['abundanceThreshold'] = abundance_threshold
+        if 0 < abundance_threshold < 1:
+            result['abundanceThresholdValue'] = int(np.percentile(np.array(read_counts), (1 - abundance_threshold) * 100))
+
     # Permutation test on k-mer features
     if do_permutation_test and best_k > 1:
         try:
@@ -1083,13 +1155,17 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         do_perm = data.get('doPermutationTest', False)
         n_perm = data.get('nPermutations', 200)
         selection_criterion = data.get('selectionCriterion', 'silhouette')
+        read_counts = data.get('readCounts', None)
+        abundance_threshold = data.get('abundanceThreshold', 0)
         return compute_optimal_clustering(sequences, method, max_clusters,
                                           min_clusters,
                                           forward_primer, reverse_primer,
                                           structural_scores, feature_mode,
                                           do_permutation_test=do_perm,
                                           n_permutations=n_perm,
-                                          selection_criterion=selection_criterion)
+                                          selection_criterion=selection_criterion,
+                                          read_counts=read_counts,
+                                          abundance_threshold=abundance_threshold)
 
     def handle_profile_cluster(self, sequences, cluster_ids, data):
         """Structure Profile clustering with permutation test + abundance modeling."""
