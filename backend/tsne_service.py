@@ -780,7 +780,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
 
             elif m == 'kmeans':
                 coarse_best_k = 2
-                coarse_best_score = -1
+                coarse_best_score = -float('inf')
                 for num_k in coarse_ks:
                     km = KMeans(n_clusters=num_k, random_state=42, n_init=5, max_iter=150)
                     labels = km.fit_predict(X)
