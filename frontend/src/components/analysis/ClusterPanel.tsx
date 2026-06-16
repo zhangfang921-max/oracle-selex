@@ -82,6 +82,12 @@ interface ClusterMeta {
     cluster_sizes: number[]
     threshold: number
   }
+  abundance?: {
+    enrichment_scores: number[]
+    enrichment_pvalues: number[]
+    model: string
+    parameters: { mu: number; var: number; r: number }
+  }
 }
 
 interface ClusterPanelProps {
@@ -102,7 +108,7 @@ function g4PassCount(cluster: SequenceCluster): number {
   return count
 }
 
-function ClusterCard({ cluster, rank }: { cluster: SequenceCluster; rank: number }) {
+function ClusterCard({ cluster, rank, enrichmentScore, enrichmentPvalue }: { cluster: SequenceCluster; rank: number; enrichmentScore?: number; enrichmentPvalue?: number }) {
   const [expanded, setExpanded] = useState(false)
 
   const passCount = g4PassCount(cluster)
@@ -164,6 +170,25 @@ function ClusterCard({ cluster, rank }: { cluster: SequenceCluster; rank: number
                     <Users size={13} />
                     {cluster.size} member{cluster.size !== 1 ? 's' : ''}
                   </span>
+                  {enrichmentScore !== undefined && (
+                    <span
+                      className={`flex items-center font-medium cursor-help ${enrichmentScore > 0 ? 'text-emerald-600' : enrichmentScore < 0 ? 'text-red-500' : 'text-muted-foreground'}`}
+                      style={{ gap: 3 }}
+                      title={`Z-score: how many standard deviations this cluster's total read count deviates from the random expectation under a negative binomial model.
+
+Z > 0 = enriched (more reads than expected by chance).
+Z < 0 = depleted (fewer reads than expected by chance).
+|Z| > 2 ≈ p < 0.05, |Z| > 3 ≈ p < 0.003.
+
+Clusters are sorted by Z-score descending — the most significantly enriched clusters appear first.`}
+                    >
+                      <TrendingUp size={12} />
+                      Z={enrichmentScore.toFixed(1)}
+                      {enrichmentPvalue !== undefined && enrichmentPvalue < 0.05 && (
+                        <span className="text-[10px] opacity-70">*</span>
+                      )}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -799,6 +824,15 @@ export function ClusterPanel({
     return true
   })
 
+  // Sort by enrichment Z-score descending when abundance data is available
+  const sorted = clusterMeta?.abundance?.enrichment_scores
+    ? [...filtered].sort((a, b) => {
+        const za = clusterMeta.abundance!.enrichment_scores[a.id - 1] ?? -Infinity
+        const zb = clusterMeta.abundance!.enrichment_scores[b.id - 1] ?? -Infinity
+        return zb - za
+      })
+    : filtered
+
   return (
     <div>
       {/* Section header — glass style */}
@@ -818,7 +852,7 @@ export function ClusterPanel({
                 Results
               </h2>
               <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-label)', marginTop: 4 }}>
-                Cluster analysis with G4 screening and RNA structure prediction
+                Clusters sorted by Z-score (enrichment significance). Hover over Z values for explanation.
               </p>
             </div>
             <button
@@ -898,12 +932,12 @@ export function ClusterPanel({
                 </>
               )}
 
-              {/* 评估空间标签 */}
+              {/* Feature space label */}
               {clusterMeta.featureMode && clusterMeta.featureMode !== 'n/a' && (
                 <>
                   <span className="w-px h-4 bg-border" />
                   <span className="flex items-center" style={{ gap: 4 }}>
-                    <span className="text-[10px] text-muted-foreground">评估空间:</span>
+                    <span className="text-[10px] text-muted-foreground">Feature space:</span>
                     <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
                       clusterMeta.featureMode === 'structure-profile'
                         ? 'text-purple-600 bg-purple-500/10 border border-purple-500/20'
@@ -911,8 +945,8 @@ export function ClusterPanel({
                         ? 'text-indigo-600 bg-indigo-500/10 border border-indigo-500/20'
                         : 'text-cyan-600 bg-cyan-500/10 border border-cyan-500/20'
                     }`}>
-                      {clusterMeta.featureMode === 'structure-profile' ? '结构轮廓' :
-                       clusterMeta.featureMode === 'hybrid' ? 'k-mer+结构' : 'k-mer'}
+                      {clusterMeta.featureMode === 'structure-profile' ? 'Structure Profile' :
+                       clusterMeta.featureMode === 'hybrid' ? 'k-mer+Structure' : 'k-mer'}
                     </span>
                   </span>
                 </>
@@ -955,7 +989,7 @@ export function ClusterPanel({
 
       <CategoryFilters active={filter} onChange={setFilter} data={data} />
 
-      {filtered.length === 0 ? (
+      {sorted.length === 0 ? (
         <FadeIn>
           <div
             className="text-center text-muted-foreground rounded-xl border border-dashed border-border"
@@ -966,9 +1000,17 @@ export function ClusterPanel({
         </FadeIn>
       ) : (
         <Stagger stagger={0.03} className="flex flex-col" style={{ gap: 'var(--spacing-sm)' }}>
-          {filtered.map((cluster, idx) => (
-            <ClusterCard key={cluster.id} cluster={cluster} rank={idx + 1} />
-          ))}
+          {sorted.map((cluster, idx) => {
+            const enrichIdx = clusterMeta?.abundance ? cluster.id - 1 : -1
+            const enrichScore = enrichIdx >= 0 && enrichIdx < (clusterMeta?.abundance?.enrichment_scores?.length || 0)
+              ? clusterMeta!.abundance!.enrichment_scores[enrichIdx] : undefined
+            const enrichPval = enrichIdx >= 0 && enrichIdx < (clusterMeta?.abundance?.enrichment_pvalues?.length || 0)
+              ? clusterMeta!.abundance!.enrichment_pvalues[enrichIdx] : undefined
+            return (
+            <ClusterCard key={cluster.id} cluster={cluster} rank={idx + 1}
+              enrichmentScore={enrichScore}
+              enrichmentPvalue={enrichPval} />
+          )})}
         </Stagger>
       )}
     </div>

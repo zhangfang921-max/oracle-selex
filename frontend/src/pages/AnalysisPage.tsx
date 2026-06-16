@@ -114,6 +114,9 @@ export default function AnalysisPage() {
   const [minClusters, setMinClusters] = useState(2)
   // Two-stage clustering: high-abundance anchor threshold (0=disabled, 0-1=percentile, >=2=absolute)
   const [abundanceThreshold, setAbundanceThreshold] = useState(0)
+  // Abundance-weighted clustering: weight sequences by read count
+  // 'off' = equal weight, 'linear' = raw reads, 'sqrt' = sqrt(read_count), 'log' = log(1+read_count)
+  const [weightingScheme, setWeightingScheme] = useState<string>('off')
 
   // Shared cluster visibility slider (used by evaluation + figure)
   const [maxVisibleClusters, setEvalMaxClusters] = useState(0)
@@ -132,6 +135,12 @@ export default function AnalysisPage() {
       significant: boolean[]
       cluster_sizes: number[]
       threshold: number
+    }
+    abundance?: {
+      enrichment_scores: number[]
+      enrichment_pvalues: number[]
+      model: string
+      parameters: { mu: number; var: number; r: number }
     }
   }
   const [clusterMeta, setClusterMeta] = useState<ClusterMeta | null>(null)
@@ -273,7 +282,8 @@ export default function AnalysisPage() {
             doPermutationTest: true,
             nPermutations: 1000,
             selectionCriterion,
-            ...(abundanceThreshold > 0 ? { readCounts, abundanceThreshold } : {}),
+            readCounts,
+            ...(abundanceThreshold > 0 ? { abundanceThreshold } : {}),
             ...(primerMode === 'manual' && forwardPrimer.trim() ? { forwardPrimer: forwardPrimer.trim() } : {}),
             ...(primerMode === 'manual' && reversePrimer.trim() ? { reversePrimer: reversePrimer.trim() } : {}),
           }),
@@ -296,6 +306,7 @@ export default function AnalysisPage() {
           featureMode: optResult.featureMode,
           variableLen: optResult.variableLen,
           ...(optResult.permutation ? { permutation: optResult.permutation } : {}),
+          ...(optResult.abundance ? { abundance: optResult.abundance } : {}),
         })
 
         // Step 4+5: G4 + RNA (handled by backend cluster endpoint)
@@ -366,6 +377,7 @@ export default function AnalysisPage() {
             doAbundanceModel: true,
             selectionCriterion,
             ...(abundanceThreshold > 0 ? { abundanceThreshold } : {}),
+            ...(weightingScheme !== 'off' ? { weightingScheme } : {}),
           }),
         })
         if (!resp.ok) throw new Error('Profile clustering failed')
@@ -810,9 +822,9 @@ export default function AnalysisPage() {
                           </select>
                         </div>
                         <span className="text-[10px] text-muted-foreground" style={{ maxWidth: 220 }}>
-                          {selectionCriterion === 'silhouette' && '偏好紧凑球形簇，高值=好'}
-                          {selectionCriterion === 'davies_bouldin' && '不假设簇形状，低值=好，跨算法比较稳定'}
-                          {selectionCriterion === 'calinski_harabasz' && '类间方差/类内方差比，偏好大簇间差异'}
+                          {selectionCriterion === 'silhouette' && 'Prefers compact spherical clusters. Higher = better.'}
+                          {selectionCriterion === 'davies_bouldin' && 'No shape assumption. Lower = better. Stable across algorithms.'}
+                          {selectionCriterion === 'calinski_harabasz' && 'Between/within-cluster variance ratio. Prefers well-separated clusters.'}
                         </span>
                       </div>
                     )}
@@ -866,9 +878,9 @@ export default function AnalysisPage() {
                           </select>
                         </div>
                         <span className="text-[10px] text-muted-foreground" style={{ maxWidth: 220 }}>
-                          {selectionCriterion === 'silhouette' && '偏好紧凑球形簇，高值=好'}
-                          {selectionCriterion === 'davies_bouldin' && '不假设簇形状，低值=好，跨算法比较稳定'}
-                          {selectionCriterion === 'calinski_harabasz' && '类间方差/类内方差比，偏好大簇间差异'}
+                          {selectionCriterion === 'silhouette' && 'Prefers compact spherical clusters. Higher = better.'}
+                          {selectionCriterion === 'davies_bouldin' && 'No shape assumption. Lower = better. Stable across algorithms.'}
+                          {selectionCriterion === 'calinski_harabasz' && 'Between/within-cluster variance ratio. Prefers well-separated clusters.'}
                         </span>
                       </div>
                     )}
@@ -927,6 +939,25 @@ export default function AnalysisPage() {
                         {abundanceThreshold === 0 ? 'off' : `Top ${Math.round((1 - abundanceThreshold) * 100)}%`}
                       </span>
                     </div>
+                    {/* Abundance weighting scheme selector (Profile mode only — ML mode uses post-clustering enrichment) */}
+                    {clusterMode === 'profile' && (
+                    <div className="flex items-center" style={{ gap: 4 }}>
+                      <label className="text-xs text-muted-foreground whitespace-nowrap">Weight:</label>
+                      <select
+                        value={weightingScheme}
+                        onChange={(e) => setWeightingScheme(e.target.value)}
+                        className="h-6 text-xs border border-border rounded bg-background px-1.5 cursor-pointer"
+                        title="How read counts influence clustering. Off: equal vote per unique sequence. Sqrt: mild abundance bias (recommended). Log: weakest bias. Linear: raw read count weighting."
+                      >
+                        <option value="off">Off</option>
+                        <option value="sqrt">Sqrt</option>
+                        <option value="log">Log</option>
+                        <option value="linear">Linear</option>
+                      </select>
+                      <span className="text-[10px] text-muted-foreground/60"
+                        title="Off = structure space exploration (equal vote). Sqrt = mild abundance bias (recommended). Log = weak bias. Linear = strongest abundance signal.">&#9432;</span>
+                    </div>
+                    )}
                     <Button onClick={runClustering} className="cursor-pointer" size="sm">
                       <Layers className="w-4 h-4 mr-1" />
                       Run Clustering

@@ -8,6 +8,7 @@ Structure Profile 模式的核心聚类逻辑。
 2. 多算法聚类 + 评估指标择优
 3. Permutation test 统计显著性
 4. 负二项 read count 背景建模
+5. Abundance weighting: linear / sqrt / log schemes
 
 用法:
     from profile_cluster import cluster_by_profile
@@ -22,6 +23,37 @@ warnings.filterwarnings('ignore')
 
 # 复用 Phase 1 的结构编码器
 from structure_profile import encode_batch, encode_structure
+
+
+# ============================================================
+# 0. 权重计算
+# ============================================================
+
+def compute_weights(read_counts: np.ndarray, scheme: str = 'sqrt') -> np.ndarray:
+    """
+    按指定方案将 read counts 转换为聚类权重。
+
+    Args:
+        read_counts: (n,) raw read counts
+        scheme: 'linear' | 'sqrt' | 'log'
+
+    Returns:
+        (n,) weight array, mean≈1
+    """
+    rc = np.array(read_counts, dtype=float).copy()
+    rc = np.maximum(rc, 1.0)  # floor at 1
+
+    if scheme == 'sqrt':
+        w = np.sqrt(rc)
+    elif scheme == 'log':
+        w = np.log1p(rc)  # log(1 + rc)
+    else:  # linear
+        w = rc.copy()
+
+    # Normalize to mean=1 for numerical stability
+    if w.mean() > 0:
+        w = w / w.mean()
+    return w
 
 
 # ============================================================
@@ -82,22 +114,18 @@ def _dbcv_score(features: np.ndarray, labels: np.ndarray) -> float:
     if len(unique_labels) < 2:
         return -1
 
-    # 每个点到其第 k 近邻的距离 (k = min(10, n//10))
     k = min(10, max(2, n // 10))
     nn = NearestNeighbors(n_neighbors=k + 1)
     nn.fit(features)
     distances, _ = nn.kneighbors(features)
-    core_dists = distances[:, -1]  # 每个点的 k-NN 距离
+    core_dists = distances[:, -1]
 
-    # 簇间密度比
     scores = []
     for label in unique_labels:
         mask = labels == label
         if mask.sum() < 2:
             continue
-        # 簇内密度 = 1 / (簇内平均 core distance)
         intra_density = 1.0 / (core_dists[mask].mean() + 1e-10)
-        # 簇间密度 = 最近其他簇的平均 core distance
         other_mask = (labels != label) & (labels >= 0)
         if other_mask.sum() < 2:
             continue
@@ -107,89 +135,201 @@ def _dbcv_score(features: np.ndarray, labels: np.ndarray) -> float:
     return np.mean(scores) if scores else -1
 
 
+def _cluster_with_resampling(features: np.ndarray, weights: np.ndarray,
+                              cluster_fn, k: int, random_state: int = 42,
+                              max_multiplier: int = 50) -> np.ndarray:
+    """
+    通过确定性复制实现加权，运行聚类，然后将标签映射回原始点。
+
+    Args:
+        features: (n, d)
+        weights: (n,) 正权重
+        cluster_fn: fit_predict(features) -> labels 的聚类函数
+        k: 目标簇数
+        max_multiplier: 单点最大复制倍数
+
+    Returns:
+        (n,) int labels for original points
+    """
+    n = len(features)
+    w = np.maximum(weights, 1e-6)
+    w_min = w.min()
+    multipliers = np.minimum(np.ceil(w / w_min).astype(int), max_multiplier)
+    multipliers = np.maximum(multipliers, 1)
+
+    # 确定性复制
+    replicated_idx = np.repeat(np.arange(n), multipliers)
+    feats_replicated = features[replicated_idx]
+
+    # 聚类
+    try:
+        labels_replicated = cluster_fn(feats_replicated)
+    except Exception:
+        # 如果复制后太大导致算法失败，降级到等权
+        labels_replicated = cluster_fn(features)
+
+    if len(labels_replicated) != len(replicated_idx):
+        # 大小不匹配，降级
+        labels_replicated = cluster_fn(features)
+
+    # 映射回原始点：多数投票
+    from scipy import stats as sp_stats
+    original_labels = np.zeros(n, dtype=int)
+    for i in range(n):
+        mask = replicated_idx == i
+        if mask.any():
+            vals = labels_replicated[mask]
+            original_labels[i] = int(sp_stats.mode(vals, keepdims=False).mode)
+        else:
+            original_labels[i] = -1
+
+    # 未出现的点分配到最近簇
+    if -1 in original_labels:
+        from sklearn.neighbors import NearestNeighbors
+        valid = original_labels >= 0
+        if valid.any():
+            nn = NearestNeighbors(n_neighbors=1)
+            nn.fit(features[valid])
+            missing_idx = np.where(original_labels == -1)[0]
+            _, idx = nn.kneighbors(features[missing_idx])
+            original_labels[missing_idx] = original_labels[valid][idx[:, 0]]
+
+    return original_labels
+
+
 def run_clustering(features: np.ndarray, max_clusters: int = 30,
                    random_state: int = 42,
-                   selection_criterion: str = 'davies_bouldin') -> Dict:
+                   selection_criterion: str = 'davies_bouldin',
+                   sample_weights: np.ndarray = None,
+                   weighting_scheme: str = 'off') -> Dict:
     """
     运行多算法聚类并择优。
 
     Args:
         features: (n, d) 特征矩阵
         max_clusters: 最大簇数
+        sample_weights: (n,) 已计算的权重 (mean≈1)，用于 KMeans native sample_weight
+        weighting_scheme: 'off' | 'linear' | 'sqrt' | 'log'
+                         非 KMeans 算法通过重采样实现加权
 
     Returns:
         {
-            'labels': [...],           # 最优聚类标签
-            'method': 'hdbscan',       # 最优算法
-            'n_clusters': 8,           # 簇数
-            'metrics': {...},          # 评估指标
-            'all_results': [...]       # 所有算法结果（用于调试）
+            'labels': [...],
+            'method': 'hdbscan',
+            'n_clusters': 8,
+            'metrics': {...},
+            'all_results': [...],
+            'weightedAlgorithms': [...],
+            'weightingScheme': 'sqrt'
         }
     """
     from sklearn.cluster import KMeans, DBSCAN, AgglomerativeClustering
     from sklearn.mixture import GaussianMixture
 
     n = len(features)
+    use_native_weights = sample_weights is not None and len(sample_weights) == n
+    use_resample = weighting_scheme not in ('off', '') and sample_weights is not None
+
     if n < 3:
         return {'labels': [0] * n, 'method': 'fallback', 'n_clusters': 1,
                 'metrics': {}, 'all_results': []}
 
     results = []
+    weighted_algorithms = []
+    k_range_all = [k for k in [2, 3, 4, 5, 7, 10, 15, 20, 25] if k < n and k <= max_clusters]
 
-    # --- KMeans ---
+    # ================================================================
+    # --- KMeans (原生 sample_weight — 最精确) ---
+    # ================================================================
     try:
-        k_range = [k for k in [2, 3, 4, 5, 7, 10, 15, 20, 25] if k < n and k <= max_clusters]
         best_kmeans = None
         best_kmeans_score = -1
-        for k in k_range:
+        for k in k_range_all:
             km = KMeans(n_clusters=k, random_state=random_state, n_init=5, max_iter=150)
-            labels = km.fit_predict(features)
+            if use_native_weights:
+                labels = km.fit_predict(features, sample_weight=sample_weights)
+            else:
+                labels = km.fit_predict(features)
             metrics = _compute_cluster_metrics(features, labels)
             if metrics['silhouette'] > best_kmeans_score:
                 best_kmeans_score = metrics['silhouette']
                 best_kmeans = {'labels': labels.tolist(), 'method': 'kmeans',
                                'n_clusters': k, 'metrics': metrics}
         if best_kmeans:
+            if use_native_weights:
+                best_kmeans['weighted'] = True
+                best_kmeans['weightMethod'] = 'native_sample_weight'
+                weighted_algorithms.append('kmeans')
             results.append(best_kmeans)
     except Exception:
         pass
 
-    # --- Hierarchical ---
+    # ================================================================
+    # --- Hierarchical (通过确定性复制实现加权) ---
+    # ================================================================
     try:
         best_hc = None
         best_hc_score = -1
-        for k in k_range:
-            hc = AgglomerativeClustering(n_clusters=k, linkage='average')
-            labels = hc.fit_predict(features)
+        for k in k_range_all:
+            if use_resample:
+                labels = _cluster_with_resampling(
+                    features, sample_weights,
+                    lambda X: AgglomerativeClustering(
+                        n_clusters=k, linkage='average').fit_predict(X),
+                    k, random_state)
+            else:
+                hc = AgglomerativeClustering(n_clusters=k, linkage='average')
+                labels = hc.fit_predict(features)
             metrics = _compute_cluster_metrics(features, labels)
             if metrics['silhouette'] > best_hc_score:
                 best_hc_score = metrics['silhouette']
                 best_hc = {'labels': labels.tolist(), 'method': 'hierarchical',
                            'n_clusters': k, 'metrics': metrics}
         if best_hc:
+            if use_resample:
+                best_hc['weighted'] = True
+                best_hc['weightMethod'] = 'deterministic_replication'
+                weighted_algorithms.append('hierarchical')
             results.append(best_hc)
     except Exception:
         pass
 
-    # --- GMM ---
+    # ================================================================
+    # --- GMM (通过确定性复制实现加权) ---
+    # ================================================================
     try:
         best_gmm = None
         best_gmm_score = -1
-        for k in k_range[:5]:  # GMM 较慢，限制 K 扫描范围
-            gmm = GaussianMixture(n_components=k, random_state=random_state,
-                                  n_init=2, max_iter=100, covariance_type='full')
-            labels = gmm.fit_predict(features)
+        for k in k_range_all[:5]:  # GMM 较慢
+            if use_resample:
+                labels = _cluster_with_resampling(
+                    features, sample_weights,
+                    lambda X: GaussianMixture(
+                        n_components=k, random_state=random_state,
+                        n_init=2, max_iter=100,
+                        covariance_type='full').fit_predict(X),
+                    k, random_state)
+            else:
+                gmm = GaussianMixture(n_components=k, random_state=random_state,
+                                      n_init=2, max_iter=100, covariance_type='full')
+                labels = gmm.fit_predict(features)
             metrics = _compute_cluster_metrics(features, labels)
             if metrics['silhouette'] > best_gmm_score:
                 best_gmm_score = metrics['silhouette']
                 best_gmm = {'labels': labels.tolist(), 'method': 'gmm',
                             'n_clusters': k, 'metrics': metrics}
         if best_gmm:
+            if use_resample:
+                best_gmm['weighted'] = True
+                best_gmm['weightMethod'] = 'deterministic_replication'
+                weighted_algorithms.append('gmm')
             results.append(best_gmm)
     except Exception:
         pass
 
-    # --- HDBSCAN ---
+    # ================================================================
+    # --- HDBSCAN (密度聚类 — 不加权，破坏密度语义) ---
+    # ================================================================
     try:
         import hdbscan
         clusterer = hdbscan.HDBSCAN(min_cluster_size=max(2, n // 50),
@@ -198,7 +338,6 @@ def run_clustering(features: np.ndarray, max_clusters: int = 30,
         n_clusters = len(set(labels)) - (1 if -1 in labels else 0)
         if n_clusters >= 2:
             dbcv = _dbcv_score(features, labels)
-            # 将噪声点 (-1) 分配到最近簇
             if -1 in labels:
                 from sklearn.neighbors import NearestNeighbors
                 nn = NearestNeighbors(n_neighbors=1)
@@ -209,30 +348,31 @@ def run_clustering(features: np.ndarray, max_clusters: int = 30,
                     labels[noise_idx] = labels[labels >= 0][idx[:, 0]]
 
             results.append({'labels': labels.tolist(), 'method': 'hdbscan',
-                            'n_clusters': n_clusters, 'metrics': {'dbcv': dbcv}})
+                            'n_clusters': n_clusters, 'metrics': {'dbcv': dbcv},
+                            'weighted': False,
+                            'weightNote': 'density-based — weighting not applicable'})
     except ImportError:
         pass
     except Exception:
         pass
 
-    # --- DBSCAN ---
+    # ================================================================
+    # --- DBSCAN (密度聚类 — 不加权，破坏密度语义) ---
+    # ================================================================
     try:
-        # auto-estimate eps from k-dist
         from sklearn.neighbors import NearestNeighbors
         k = min(5, n - 1)
         nn = NearestNeighbors(n_neighbors=k)
         nn.fit(features)
         k_dist = np.sort(nn.kneighbors(features)[0][:, -1])
-        eps = np.percentile(k_dist, 90)  # 90th percentile
+        eps = np.percentile(k_dist, 90)
 
         db = DBSCAN(eps=eps, min_samples=max(2, n // 100))
         labels = db.fit_predict(features)
         n_clusters = len(set(labels)) - (1 if -1 in labels else 0)
         if n_clusters >= 2:
             dbcv = _dbcv_score(features, labels)
-            # 噪声点分配到最近簇
             if -1 in labels:
-                from sklearn.neighbors import NearestNeighbors
                 valid_mask = labels >= 0
                 if valid_mask.sum() > 0:
                     nn = NearestNeighbors(n_neighbors=1)
@@ -241,7 +381,9 @@ def run_clustering(features: np.ndarray, max_clusters: int = 30,
                     _, idx = nn.kneighbors(features[noise_idx])
                     labels[noise_idx] = labels[valid_mask][idx[:, 0]]
             results.append({'labels': labels.tolist(), 'method': 'dbscan',
-                            'n_clusters': n_clusters, 'metrics': {'dbcv': dbcv}})
+                            'n_clusters': n_clusters, 'metrics': {'dbcv': dbcv},
+                            'weighted': False,
+                            'weightNote': 'density-based — weighting not applicable'})
     except Exception:
         pass
 
@@ -250,8 +392,6 @@ def run_clustering(features: np.ndarray, max_clusters: int = 30,
                 'metrics': {}, 'all_results': []}
 
     # --- 择优 ---
-    # Support multiple criteria: silhouette (higher=better), davies_bouldin (lower=better),
-    # calinski_harabasz (higher=better). Default: davies_bouldin.
     best_result = results[0]
     if selection_criterion == 'silhouette':
         best_val = -float('inf')
@@ -276,6 +416,8 @@ def run_clustering(features: np.ndarray, max_clusters: int = 30,
                 best_result = r
 
     best_result['all_results'] = results
+    best_result['weightedAlgorithms'] = weighted_algorithms
+    best_result['weightingScheme'] = weighting_scheme
     return best_result
 
 
@@ -290,14 +432,6 @@ def permutation_test(features: np.ndarray, labels: List[int],
 
     H0: 簇内紧致度与随机抽样无异
     H1: 簇内紧致度显著高于随机
-
-    Returns:
-        {
-            'p_values': [0.001, 0.02, ...],  # 每个簇的 p-value
-            'significant': [True, True, ...],
-            'cluster_sizes': [45, 23, ...],
-            'threshold': 0.05
-        }
     """
     from sklearn.metrics.pairwise import cosine_similarity
 
@@ -325,12 +459,10 @@ def permutation_test(features: np.ndarray, labels: List[int],
             observed_compactness.append(0.0)
             continue
 
-        # 观察到的簇内紧致度
         cluster_feats = features[mask]
         obs_comp = float(cosine_similarity(cluster_feats).mean())
         observed_compactness.append(obs_comp)
 
-        # Permutation: 随机抽同样大小的子集
         perm_comp = []
         n_total = len(features)
         for _ in range(n_perm):
@@ -360,12 +492,6 @@ def permutation_test(features: np.ndarray, labels: List[int],
 def fit_abundance_model(read_counts: List[int], labels: List[int]) -> Dict:
     """
     对 read count 做负二项分布建模，评估每个 cluster 的丰度显著性。
-
-    Returns:
-        {
-            'enrichment_scores': [...]   # 每个簇的 z-score
-            'enrichment_pvalues': [...]
-        }
     """
     read_counts = np.array(read_counts, dtype=float)
     labels = np.array(labels)
@@ -374,27 +500,21 @@ def fit_abundance_model(read_counts: List[int], labels: List[int]) -> Dict:
     enrichment_scores = []
     enrichment_pvalues = []
 
-    # 拟合负二项分布的参数（矩估计法）
     mu = read_counts.mean()
     var = read_counts.var()
     if var > mu and mu > 0:
-        # NB(r, p): r = mu^2/(var-mu), p = r/(r+mu)
         r = mu ** 2 / (var - mu)
         p_param = r / (r + mu)
     else:
-        # 方差太小，退化为 Poisson
         r = mu
-        p_param = 0.5  # 近似
+        p_param = 0.5
 
     for label in unique_labels:
         mask = labels == label
         cluster_reads = read_counts[mask]
 
-        # 簇总 reads 的 z-score
         cluster_total = cluster_reads.sum()
-        # 期望 = n_cluster * mu
         expected = mask.sum() * mu
-        # 标准差（负二项）
         std = np.sqrt(mask.sum() * var)
 
         if std > 0:
@@ -402,7 +522,6 @@ def fit_abundance_model(read_counts: List[int], labels: List[int]) -> Dict:
         else:
             z_score = 0
 
-        # 尾概率（正态近似）
         from scipy.stats import norm
         p_val = 2 * (1 - norm.cdf(abs(z_score)))
 
@@ -431,6 +550,8 @@ def cluster_by_profile(sequences: List[str],
                        do_abundance_model: bool = True,
                        selection_criterion: str = 'davies_bouldin',
                        abundance_threshold: int = 0,
+                       use_abundance_weight: bool = False,
+                       weighting_scheme: str = 'off',
                        ) -> Dict:
     """
     Structure Profile 聚类主入口。
@@ -438,30 +559,35 @@ def cluster_by_profile(sequences: List[str],
     Args:
         sequences: RNA 序列列表
         dot_brackets: ViennaRNA 预测的 dot-bracket 列表
-        read_counts: 每条的 read count（用于丰度建模 + 两阶段聚类）
+        read_counts: 每条的 read count
         max_clusters: 最大簇数
         n_permutations: permutation test 次数
         significance_threshold: 显著性阈值
         do_permutation_test: 是否做显著性检验
         do_abundance_model: 是否做丰度建模
         abundance_threshold: 两阶段聚类阈值（0=禁用, int=绝对值, 0-1=分位数）
+        use_abundance_weight: [deprecated] 保留向后兼容，建议用 weighting_scheme
+        weighting_scheme: 'off' | 'linear' | 'sqrt' | 'log'
+                          'off' = 所有 unique 序列等权
+                          'linear' = 按 raw read count 加权
+                          'sqrt' = sqrt(read_count) 加权（推荐折中）
+                          'log' = log(1+read_count) 加权（压低差异）
 
     Returns:
         {
-            'success': True,
-            'method': 'hdbscan',
-            'n_clusters': 8,
-            'n_sequences': 500,
-            'labels': [0, 1, 0, 2, ...],
-            'metrics': {...},
-            'permutation': {...},
-            'abundance': {...},
-            'all_results': [...]
+            'success': True, 'method': 'hdbscan', 'n_clusters': 8,
+            'n_sequences': 500, 'labels': [...], 'metrics': {...},
+            'permutation': {...}, 'abundance': {...},
+            'weightingScheme': 'sqrt', 'weightedAlgorithms': [...]
         }
     """
     n = len(sequences)
     if n < 2:
         return {'success': False, 'message': 'Need at least 2 sequences'}
+
+    # Backward compat: old use_abundance_weight=True → weighting_scheme='linear'
+    if use_abundance_weight and weighting_scheme == 'off':
+        weighting_scheme = 'linear'
 
     # Step 1: 提取结构轮廓向量
     features = extract_profile_features(dot_brackets)
@@ -496,9 +622,25 @@ def cluster_by_profile(sequences: List[str],
             print(f'[ProfileCluster] Too few high-abundance, falling back', flush=True)
             abundance_threshold = 0
 
-    # Step 2: 多算法聚类择优
+    # Step 2: 计算权重
+    weights_for_clustering = None
+    weights_high = None
+    if weighting_scheme != 'off' and read_counts and len(read_counts) == n:
+        rc_for_weights = np.array(read_counts, dtype=float)
+        w = compute_weights(rc_for_weights, scheme=weighting_scheme)
+        if abundance_threshold > 0 and low_indices:
+            weights_for_clustering = w[high_indices].copy()
+            weights_high = w[high_indices].copy()
+        else:
+            weights_for_clustering = w.copy()
+        print(f'[ProfileCluster] Weighting scheme={weighting_scheme}, mean_w=1.0, '
+              f'range=[{w.min():.2f}, {w.max():.2f}]', flush=True)
+
+    # Step 3: 多算法聚类择优
     cluster_result = run_clustering(features, max_clusters=max_clusters,
-                                     selection_criterion=selection_criterion)
+                                     selection_criterion=selection_criterion,
+                                     sample_weights=weights_for_clustering,
+                                     weighting_scheme=weighting_scheme)
     labels = cluster_result['labels']
 
     result = {
@@ -509,14 +651,17 @@ def cluster_by_profile(sequences: List[str],
         'labels': labels,
         'metrics': cluster_result['metrics'],
         'all_results': cluster_result.get('all_results', []),
+        'weightingScheme': weighting_scheme,
     }
+    if cluster_result.get('weightedAlgorithms'):
+        result['weightedAlgorithms'] = cluster_result['weightedAlgorithms']
 
-    # Step 3: Permutation test
+    # Step 4: Permutation test
     if do_permutation_test and len(set(labels)) > 1:
         perm = permutation_test(features, labels, n_perm=n_permutations)
         result['permutation'] = perm
 
-    # Step 4: 丰度建模
+    # Step 5: 丰度建模
     if do_abundance_model and read_counts and len(read_counts) == n:
         ab = fit_abundance_model(read_counts, labels)
         result['abundance'] = ab
@@ -525,19 +670,22 @@ def cluster_by_profile(sequences: List[str],
     if low_indices:
         from sklearn.metrics.pairwise import euclidean_distances
         print(f'[ProfileCluster] Phase 2: assigning {len(low_indices)} low-abundance sequences', flush=True)
-        # Compute centroids in full feature space
         centroids = {}
         for lbl in set(labels):
             mask = labels == lbl
-            centroids[lbl] = features_full[high_indices][mask].mean(axis=0)
-        # Assign each low-abundance to nearest centroid
+            if weights_high is not None:
+                centroids[lbl] = np.average(features_full[high_indices][mask], axis=0,
+                                            weights=weights_high[mask])
+            else:
+                centroids[lbl] = features_full[high_indices][mask].mean(axis=0)
+
         low_labels = []
         for idx in low_indices:
             seq_vec = features_full[idx].reshape(1, -1)
             best_lbl = min(centroids.keys(),
                            key=lambda c: float(euclidean_distances(seq_vec, centroids[c].reshape(1, -1))[0][0]))
             low_labels.append(best_lbl)
-        # Reconstruct full labels
+
         full_labels = [0] * n_full
         for i, hidx in enumerate(high_indices):
             full_labels[hidx] = labels[i]
@@ -557,38 +705,36 @@ def cluster_by_profile(sequences: List[str],
 # ============================================================
 
 if __name__ == '__main__':
-    # 模拟数据：3 个不同结构的序列家族
     seqs = [
-        "GGGAAACCCUUUGGGAAA",  # family 1: 发卡
+        "GGGAAACCCUUUGGGAAA",
         "GGGAAACCCUUUGGGAAA",
         "GGGAAACCUUUGGGAAA",
         "GGGAAACCCUUUGGGAAA",
         "GGGAAACCCUUUGGGAA",
-        "CCCCUUUUGGGGAAAACCC",  # family 2: 不同结构
+        "CCCCUUUUGGGGAAAACCC",
         "CCCCUUUUGGGGAAAACCC",
         "CCCCUUUGGGGAAAACC",
         "CCCCUUUUGGGGAAAACC",
         "CCCCUUUGGGGAAAACCC",
-        "AAAAUUUUCCCCGGGGAAA",  # family 3
+        "AAAAUUUUCCCCGGGGAAA",
         "AAAAUUUUCCCCGGGGAAA",
         "AAAAUUUCCCCGGGGAA",
         "AAAAUUUUCCCCGGGGAA",
         "AAAAUUUCCCCGGGGAAA",
     ]
 
-    # 用 ViennaRNA 预测结构（这里手动构造简化的 dot-bracket）
     dbs = [
-        "(((...)))........",  # family 1
         "(((...)))........",
         "(((...)))........",
         "(((...)))........",
         "(((...)))........",
-        ".....((((...))))",  # family 2
+        "(((...)))........",
         ".....((((...))))",
         ".....((((...))))",
         ".....((((...))))",
         ".....((((...))))",
-        "((((....)))).....",  # family 3
+        ".....((((...))))",
+        "((((....)))).....",
         "((((....)))).....",
         "((((....)))).....",
         "((((....)))).....",
@@ -601,12 +747,13 @@ if __name__ == '__main__':
 
     result = cluster_by_profile(seqs, dbs, read_counts,
                                  do_permutation_test=True,
-                                 do_abundance_model=True)
+                                 do_abundance_model=True,
+                                 weighting_scheme='sqrt')
 
     print(f"Method: {result['method']}")
     print(f"Clusters: {result['n_clusters']}")
-    print(f"Labels: {result['labels']}")
-    print(f"Metrics: {result['metrics']}")
+    print(f"Weighting: {result.get('weightingScheme', 'off')}")
+    print(f"Weighted algorithms: {result.get('weightedAlgorithms', [])}")
 
     if 'permutation' in result:
         p = result['permutation']

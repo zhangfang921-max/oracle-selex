@@ -11,7 +11,7 @@ import sys
 import os
 import numpy as np
 from collections import Counter
-from profile_cluster import cluster_by_profile, permutation_test
+from profile_cluster import cluster_by_profile, permutation_test, fit_abundance_model
 
 # ============================================================
 # Module-level cache for dot-brackets (avoids re-folding)
@@ -1060,6 +1060,16 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
         except Exception as e:
             print(f'[OptimalCluster] Permutation test failed: {e}', flush=True)
 
+    # Abundance modeling: cluster-level enrichment scores (post-clustering, no weighting bias)
+    if read_counts and len(read_counts) == n_full:
+        try:
+            cluster_ids = result['clusterIds']
+            ab = fit_abundance_model(read_counts, cluster_ids)
+            result['abundance'] = ab
+            print(f'[OptimalCluster] Abundance model: {len(ab["enrichment_scores"])} clusters, NB(mu={ab["parameters"]["mu"]}, r={ab["parameters"]["r"]})', flush=True)
+        except Exception as e:
+            print(f'[OptimalCluster] Abundance model failed: {e}', flush=True)
+
     return result
 
 
@@ -1157,6 +1167,8 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         selection_criterion = data.get('selectionCriterion', 'silhouette')
         read_counts = data.get('readCounts', None)
         abundance_threshold = data.get('abundanceThreshold', 0)
+        use_abundance_weight = data.get('useAbundanceWeight', False)
+        weighting_scheme = data.get('weightingScheme', 'off')
         return compute_optimal_clustering(sequences, method, max_clusters,
                                           min_clusters,
                                           forward_primer, reverse_primer,
@@ -1178,6 +1190,8 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         do_abundance = data.get('doAbundanceModel', True)
         selection_criterion = data.get('selectionCriterion', 'davies_bouldin')
         abundance_threshold = data.get('abundanceThreshold', 0)
+        use_abundance_weight = data.get('useAbundanceWeight', False)
+        weighting_scheme = data.get('weightingScheme', 'off')
 
         # 如果没有提供 dot-brackets，通过 ViennaRNA 微服务预测
         if not dot_brackets:
@@ -1210,6 +1224,8 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             do_abundance_model=do_abundance,
             selection_criterion=selection_criterion,
             abundance_threshold=abundance_threshold,
+            use_abundance_weight=use_abundance_weight,
+            weighting_scheme=weighting_scheme,
         )
         # Remove debug-only field that causes JSON circular refs
         result.pop('all_results', None)

@@ -550,7 +550,7 @@ analysisRouter.post('/optimal_cluster', async (req: Request, res: Response) => {
 
 // Structure Profile clustering (profile vectors + permutation test + abundance)
 analysisRouter.post('/profile_cluster', async (req: Request, res: Response) => {
-  const { sequences, readCounts, maxClusters, nPermutations, significanceThreshold, doPermutationTest, doAbundanceModel, selectionCriterion, abundanceThreshold } = req.body
+  const { sequences, readCounts, maxClusters, nPermutations, significanceThreshold, doPermutationTest, doAbundanceModel, selectionCriterion, abundanceThreshold, useAbundanceWeight, weightingScheme } = req.body
 
   if (!sequences || !Array.isArray(sequences) || sequences.length < 3) {
     res.status(400).json({ success: false, message: 'At least 3 sequences required' })
@@ -573,6 +573,8 @@ analysisRouter.post('/profile_cluster', async (req: Request, res: Response) => {
         doAbundanceModel: doAbundanceModel !== false,
         ...(selectionCriterion ? { selectionCriterion } : {}),
         ...(abundanceThreshold ? { abundanceThreshold } : {}),
+        ...(useAbundanceWeight !== undefined ? { useAbundanceWeight } : {}),
+        ...(weightingScheme && weightingScheme !== 'off' ? { weightingScheme } : {}),
       }),
       signal: controller.signal,
     })

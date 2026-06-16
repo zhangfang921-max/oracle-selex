@@ -61,24 +61,24 @@ export function OverviewPanel({
   clusterData,
 }: OverviewPanelProps) {
   const rounds = analysis?.rounds ?? []
-  const totalReads = rounds.reduce((s, r) => s + (Number(r.totalReads) || 0), 0)
-  const totalUnique = rounds.reduce((s, r) => s + (r.sequences?.length ?? 0), 0)
+  const fastaEntries = rounds.reduce((s, r) => s + (Number(r.totalReads) || 0), 0)
+  const loadedSeqs = rounds.reduce((s, r) => s + (r.sequences?.length ?? 0), 0)
   const safeClusters = clusterData ?? []
   const clusterCount = safeClusters.length
 
   const stats = [
     {
-      label: 'Total Reads',
-      value: totalReads.toLocaleString(),
+      label: 'FASTA Entries',
+      value: fastaEntries.toLocaleString(),
       subValue: rounds.length > 0 ? `From ${rounds[0]?.fileName || 'uploaded file'}` : undefined,
       icon: Hash,
       iconColor: 'var(--chart-2, oklch(0.65 0.16 165))',
       accentBg: 'color-mix(in oklch, var(--chart-2, oklch(0.65 0.16 165)) 15%, transparent)',
     },
     {
-      label: 'Unique Sequences',
-      value: totalUnique.toLocaleString(),
-      subValue: totalReads > 0 ? `${((totalUnique / totalReads) * 100).toFixed(1)}% diversity` : undefined,
+      label: 'Loaded Sequences',
+      value: loadedSeqs.toLocaleString(),
+      subValue: undefined,
       icon: Dna,
       iconColor: 'var(--chart-3, oklch(0.75 0.17 80))',
       accentBg: 'color-mix(in oklch, var(--chart-3, oklch(0.75 0.17 80)) 15%, transparent)',
@@ -151,7 +151,7 @@ export function OverviewPanel({
               Key Findings
             </p>
             <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-label)', lineHeight: 1.7 }}>
-              {clusterCount} clusters identified from {totalUnique.toLocaleString()} unique sequences.
+              {clusterCount} clusters identified from {loadedSeqs.toLocaleString()} loaded sequences.
               {g4PositiveCount > 0 && (
                 <> <strong style={{ color: 'var(--foreground)' }}>{g4PositiveCount}</strong> cluster{g4PositiveCount > 1 ? 's' : ''} show G4 formation potential (&ge;2/3 thresholds passed).</>)}
               {stableCount > 0 && (
