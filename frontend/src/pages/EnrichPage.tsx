@@ -145,7 +145,7 @@ export default function EnrichPage() {
       }
 
       // Call API
-      const resp = await fetch('/api/enrich/analyze', {
+      const resp = await fetch('/api/analysis/enrich/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rounds: roundData }),
