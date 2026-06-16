@@ -1422,6 +1422,16 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         if len(sequences) < 3:
             return {'success': False, 'message': 'Need at least 3 unique sequences after merge'}
 
+        # Step 1.5: TopN truncation (prevent OOM from large distance matrix)
+        top_n = data.get('topN', 500)
+        if len(sequences) > top_n:
+            # Sort by totalReads descending and take top N
+            indices = sorted(range(len(sequences)), key=lambda i: total_reads[i], reverse=True)[:top_n]
+            sequences = [sequences[i] for i in indices]
+            total_reads = [total_reads[i] for i in indices]
+            merged['roundReads'] = [merged['roundReads'][i] for i in indices]
+            print(f'[EnrichAnalyze] Truncated to top {top_n} by totalReads', flush=True)
+
         # Step 2: Cluster (reuse optimal_clustering)
         result = compute_optimal_clustering(
             sequences,

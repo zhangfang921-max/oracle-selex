@@ -650,6 +650,7 @@ analysisRouter.post('/enrich/analyze', async (req: Request, res: Response) => {
         rounds,
         method: method || 'auto',
         maxClusters: maxClusters || 30,
+        topN: req.body.topN || 500,
         ...(minClusters ? { minClusters } : {}),
         ...(abundanceThreshold ? { abundanceThreshold } : {}),
         ...(selectionCriterion ? { selectionCriterion } : {}),
