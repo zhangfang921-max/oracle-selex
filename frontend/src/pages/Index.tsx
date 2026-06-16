@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Dna, Upload, Layers, Search, FlaskConical, FileSpreadsheet, Trash2 } from 'lucide-react'
+import { Dna, Upload, Layers, Search, FlaskConical, FileSpreadsheet, Trash2, TrendingUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FadeIn, Stagger, HoverLift } from '@/components/MotionPrimitives'
@@ -127,6 +127,15 @@ export default function Index() {
               >
                 <Upload className="w-5 h-5 mr-2" />
                 {createAnalysis.isPending ? 'Creating...' : 'New Analysis'}
+              </Button>
+              <Button
+                onClick={() => navigate('/enrich')}
+                className="bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer font-semibold"
+                size="lg"
+                style={{ padding: 'var(--spacing-sm) var(--spacing-lg)' }}
+              >
+                <TrendingUp className="w-5 h-5 mr-2" />
+                Cross-Round Enrichment
               </Button>
             </div>
           </FadeIn>
