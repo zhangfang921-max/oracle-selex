@@ -768,3 +768,113 @@ if __name__ == '__main__':
             print(f"  Cluster {i}: z={z:.2f} p={pv:.4f}")
 
     print("\n=== PASS ===")
+
+
+# ============================================================
+# Cross-Round Enrichment Analysis
+# ============================================================
+
+def merge_cross_round_data(rounds: List[dict]) -> dict:
+    """
+    Merge sequences across multiple SELEX rounds by exact sequence match.
+
+    Args:
+        rounds: [
+            {"label": "R1", "sequences": ["AAAA...", "BBBB..."], "readCounts": [50, 300]},
+            {"label": "R3", "sequences": ["AAAA...", "CCCC..."], "readCounts": [200, 15]},
+            ...
+        ]
+
+    Returns:
+        {
+            "sequences": ["AAAA...", "BBBB...", "CCCC..."],
+            "totalReads": [1050, 300, 115],
+            "roundLabels": ["R1", "R3", "R5"],
+            "roundReads": [[50, 200, 800], [300, 0, 0], [100, 15, 0]],
+        }
+    """
+    # Build per-sequence data
+    seq_data = {}  # seq -> {read_counts_per_round, total}
+    round_labels = [r["label"] for r in rounds]
+
+    for ri, round_info in enumerate(rounds):
+        seqs = round_info.get("sequences", [])
+        rcs = round_info.get("readCounts", [])
+        if len(rcs) != len(seqs):
+            rcs = [1] * len(seqs)  # fallback
+
+        for seq, rc in zip(seqs, rcs):
+            if seq not in seq_data:
+                seq_data[seq] = {"round_reads": [0] * len(rounds), "total": 0}
+            seq_data[seq]["round_reads"][ri] += rc
+            seq_data[seq]["total"] += rc
+
+    sequences = list(seq_data.keys())
+    total_reads = [seq_data[s]["total"] for s in sequences]
+    round_reads = [seq_data[s]["round_reads"] for s in sequences]
+
+    return {
+        "sequences": sequences,
+        "totalReads": total_reads,
+        "roundLabels": round_labels,
+        "roundReads": round_reads,
+    }
+
+
+def compute_cluster_enrichment(cluster_labels: list, merged: dict) -> dict:
+    """
+    Compute per-cluster fold-change and enrichment direction across rounds.
+
+    Args:
+        cluster_labels: list of cluster IDs (1-based) for each sequence in merged["sequences"]
+        merged: output from merge_cross_round_data()
+
+    Returns:
+        {
+            "clusterFoldChanges": [1.5, 0.2, ...],   # per-cluster mean fold-change
+            "clusterDirections": ["up", "down", ...], # "up" / "stable" / "down"
+            "roundLabels": ["R1", "R3", "R5"],
+        }
+    """
+    import numpy as np
+    from collections import defaultdict
+
+    round_reads = merged["roundReads"]
+    n_rounds = len(merged["roundLabels"])
+
+    # Group sequences by cluster
+    cluster_seqs = defaultdict(list)
+    for i, lbl in enumerate(cluster_labels):
+        cluster_seqs[lbl].append(i)
+
+    fold_changes = []
+    directions = []
+
+    for cid in sorted(cluster_seqs.keys()):
+        indices = cluster_seqs[cid]
+        # For each sequence, compute fold-change (last round / first round)
+        # Use pseudocount of 1 to avoid division by zero
+        seq_fc = []
+        for idx in indices:
+            rr = round_reads[idx]
+            first = rr[0] if rr[0] > 0 else 1
+            last = rr[-1] if rr[-1] > 0 else 1
+            fc = last / first
+            seq_fc.append(fc)
+
+        mean_fc = float(np.mean(seq_fc))
+        fold_changes.append(mean_fc)
+
+        # Direction: up (>2x), down (<0.5x), stable (otherwise)
+        if mean_fc > 2.0:
+            directions.append("up")
+        elif mean_fc < 0.5:
+            directions.append("down")
+        else:
+            directions.append("stable")
+
+    return {
+        "clusterFoldChanges": fold_changes,
+        "clusterDirections": directions,
+        "roundLabels": merged["roundLabels"],
+    }

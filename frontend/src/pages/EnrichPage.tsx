@@ -1,11 +1,95 @@
 import { useState } from 'react'
 import { FadeIn } from '@/components/MotionPrimitives'
-import { ArrowLeft, Upload, FlaskConical, TrendingUp } from 'lucide-react'
+import { ArrowLeft, Upload, FlaskConical, TrendingUp, TrendingDown, Minus, Loader2, AlertCircle } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 interface RoundFile {
   file: File | null
   round: string
+}
+
+interface RoundData {
+  label: string
+  sequences: string[]
+  readCounts: number[]
+}
+
+interface EnrichResult {
+  success: boolean
+  message?: string
+  numClusters: number
+  method: string
+  silhouetteScore: number
+  quality: string
+  enrichment: {
+    clusterFoldChanges: number[]
+    clusterDirections: string[]
+    roundLabels: string[]
+  }
+  roundLabels: string[]
+  n: number
+}
+
+function parseFasta(text: string): { sequences: string[]; counts: number[] } {
+  const sequences: string[] = []
+  const counts: number[] = []
+  const lines = text.split('\n')
+  let currentSeq = ''
+
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (trimmed.startsWith('>')) {
+      if (currentSeq) {
+        sequences.push(currentSeq)
+        counts.push(1)
+        currentSeq = ''
+      }
+    } else if (trimmed && !trimmed.startsWith('@') && !trimmed.startsWith('+')) {
+      currentSeq += trimmed.replace(/\s/g, '')
+    }
+  }
+  if (currentSeq) {
+    sequences.push(currentSeq)
+    counts.push(1)
+  }
+  return { sequences, counts }
+}
+
+function parseFastq(text: string): { sequences: string[]; counts: number[] } {
+  const seqMap = new Map<string, number>()
+  const lines = text.split('\n')
+
+  for (let i = 0; i < lines.length; i += 4) {
+    if (i + 1 >= lines.length) break
+    const seq = lines[i + 1].trim().replace(/\s/g, '')
+    if (seq && !seq.startsWith('+')) {
+      seqMap.set(seq, (seqMap.get(seq) || 0) + 1)
+    }
+  }
+
+  return {
+    sequences: Array.from(seqMap.keys()),
+    counts: Array.from(seqMap.values()),
+  }
+}
+
+function detectFormat(text: string): 'fasta' | 'fastq' {
+  const firstLine = text.split('\n')[0]?.trim() || ''
+  if (firstLine.startsWith('@')) return 'fastq'
+  return 'fasta'
+}
+
+async function parseFile(file: File): Promise<{ sequences: string[]; counts: number[] }> {
+  const text = await file.text()
+  const format = detectFormat(text)
+  if (format === 'fastq') return parseFastq(text)
+  return parseFasta(text)
+}
+
+function DirectionIcon({ direction }: { direction: string }) {
+  if (direction === 'up') return <TrendingUp size={14} className="text-emerald-500" />
+  if (direction === 'down') return <TrendingDown size={14} className="text-red-500" />
+  return <Minus size={14} className="text-muted-foreground" />
 }
 
 export default function EnrichPage() {
@@ -15,10 +99,11 @@ export default function EnrichPage() {
     { file: null, round: 'R2' },
     { file: null, round: 'R3' },
   ])
+  const [analyzing, setAnalyzing] = useState(false)
+  const [result, setResult] = useState<EnrichResult | null>(null)
+  const [error, setError] = useState('')
 
-  const addRound = () => {
-    setRounds([...rounds, { file: null, round: `R${rounds.length + 1}` }])
-  }
+  const addRound = () => setRounds([...rounds, { file: null, round: `R${rounds.length + 1}` }])
 
   const removeRound = (idx: number) => {
     if (rounds.length <= 2) return
@@ -39,14 +124,49 @@ export default function EnrichPage() {
 
   const allFilled = rounds.every(r => r.file !== null)
 
-  const handleAnalyze = () => {
-    // TODO: cross-round enrichment pipeline
+  const handleAnalyze = async () => {
+    setError('')
+    setResult(null)
+    setAnalyzing(true)
+
+    try {
+      // Parse all files
+      const roundData: RoundData[] = []
+      for (const r of rounds) {
+        if (!r.file) continue
+        const parsed = await parseFile(r.file)
+        roundData.push({ label: r.round, sequences: parsed.sequences, readCounts: parsed.counts })
+      }
+
+      if (roundData.length < 2) {
+        setError('Need at least 2 rounds with valid files')
+        setAnalyzing(false)
+        return
+      }
+
+      // Call API
+      const resp = await fetch('/api/enrich/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rounds: roundData }),
+      })
+
+      const json = await resp.json()
+      if (!json.success) {
+        setError(json.message || 'Analysis failed')
+      } else {
+        setResult(json)
+      }
+    } catch (e: any) {
+      setError(e.message || 'Network error')
+    } finally {
+      setAnalyzing(false)
+    }
   }
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--background)' }}>
       <div style={{ maxWidth: 880, margin: '0 auto', padding: '60px 24px' }}>
-        {/* Back */}
         <button
           onClick={() => navigate('/')}
           className="flex items-center text-muted-foreground hover:text-foreground transition-colors mb-8"
@@ -56,28 +176,14 @@ export default function EnrichPage() {
           Back to ORACLE+
         </button>
 
-        {/* Header */}
         <FadeIn>
           <div className="flex items-center mb-2" style={{ gap: 10 }}>
-            <div
-              className="flex items-center justify-center rounded-xl"
-              style={{
-                width: 44, height: 44,
-                background: 'color-mix(in oklch, var(--primary) 12%, transparent)',
-                color: 'var(--primary)',
-              }}
-            >
+            <div className="flex items-center justify-center rounded-xl"
+              style={{ width: 44, height: 44, background: 'color-mix(in oklch, var(--primary) 12%, transparent)', color: 'var(--primary)' }}>
               <TrendingUp size={22} />
             </div>
             <div>
-              <h1
-                className="font-bold"
-                style={{
-                  fontSize: 'var(--font-size-headline)',
-                  fontFamily: 'var(--font-family-heading)',
-                  letterSpacing: 'var(--letter-spacing-tight)',
-                }}
-              >
+              <h1 className="font-bold" style={{ fontSize: 'var(--font-size-headline)', fontFamily: 'var(--font-family-heading)', letterSpacing: 'var(--letter-spacing-tight)' }}>
                 Cross-Round Enrichment Analysis
               </h1>
               <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)', marginTop: 2 }}>
@@ -87,107 +193,138 @@ export default function EnrichPage() {
           </div>
         </FadeIn>
 
-        {/* Upload section */}
         <FadeIn>
-          <div
-            className="rounded-xl border border-border/50 mt-8"
-            style={{ padding: 28, background: 'var(--glass-bg)', backdropFilter: 'blur(var(--glass-blur))' }}
-          >
+          <div className="rounded-xl border border-border/50 mt-8" style={{ padding: 28, background: 'var(--glass-bg)', backdropFilter: 'blur(var(--glass-blur))' }}>
             <div className="flex items-center mb-5" style={{ gap: 8 }}>
               <Upload size={16} className="text-muted-foreground" />
-              <span className="font-semibold" style={{ fontSize: 'var(--font-size-body)' }}>
-                Upload SELEX Round Data
-              </span>
+              <span className="font-semibold" style={{ fontSize: 'var(--font-size-body)' }}>Upload SELEX Round Data</span>
             </div>
 
             <p className="text-muted-foreground mb-6" style={{ fontSize: 'var(--font-size-small)' }}>
-              Upload FASTQ/FASTA files for each round. Sequences are matched across rounds by exact match.
-              Rounds with zero reads are treated as absent.
+              Upload FASTQ or FASTA files for each round. Sequences are matched across rounds by exact match. Sequences absent in a round are treated as zero reads.
             </p>
 
             {rounds.map((r, idx) => (
-              <div
-                key={idx}
-                className="flex items-center rounded-lg border border-border/30 mb-3"
-                style={{ padding: '12px 16px', gap: 12, background: 'var(--background)' }}
-              >
-                {/* Round label */}
-                <input
-                  type="text"
-                  value={r.round}
-                  onChange={e => updateRound(idx, e.target.value)}
+              <div key={idx} className="flex items-center rounded-lg border border-border/30 mb-3"
+                style={{ padding: '12px 16px', gap: 12, background: 'var(--background)' }}>
+                <input type="text" value={r.round} onChange={e => updateRound(idx, e.target.value)}
                   className="font-mono font-bold text-center rounded border border-border/50 bg-transparent"
-                  style={{ width: 56, padding: '6px 0', fontSize: 'var(--font-size-small)' }}
-                />
-
-                {/* File input */}
+                  style={{ width: 56, padding: '6px 0', fontSize: 'var(--font-size-small)' }} />
                 <div className="flex-1">
-                  <input
-                    type="file"
-                    accept=".fastq,.fasta,.fq,.fa,.txt"
-                    onChange={e => updateFile(idx, e.target.files?.[0] || null)}
-                    style={{ fontSize: 'var(--font-size-small)', width: '100%' }}
-                  />
+                  <input type="file" accept=".fastq,.fasta,.fq,.fa,.txt" onChange={e => updateFile(idx, e.target.files?.[0] || null)}
+                    style={{ fontSize: 'var(--font-size-small)', width: '100%' }} />
                 </div>
-
-                {/* Remove button */}
                 {rounds.length > 2 && (
-                  <button
-                    onClick={() => removeRound(idx)}
-                    className="text-muted-foreground hover:text-red-500 transition-colors"
-                    style={{ fontSize: 'var(--font-size-small)', flexShrink: 0 }}
-                  >
-                    Remove
-                  </button>
+                  <button onClick={() => removeRound(idx)} className="text-muted-foreground hover:text-red-500 transition-colors"
+                    style={{ fontSize: 'var(--font-size-small)', flexShrink: 0 }}>Remove</button>
                 )}
               </div>
             ))}
 
-            {/* Add round */}
-            <button
-              onClick={addRound}
-              className="text-muted-foreground hover:text-foreground transition-colors flex items-center"
-              style={{ gap: 6, fontSize: 'var(--font-size-small)', marginTop: 4 }}
-            >
-              + Add round
-            </button>
+            <button onClick={addRound} className="text-muted-foreground hover:text-foreground transition-colors flex items-center"
+              style={{ gap: 6, fontSize: 'var(--font-size-small)', marginTop: 4 }}>+ Add round</button>
 
-            {/* Analyze button */}
             <div style={{ marginTop: 24 }}>
-              <button
-                onClick={handleAnalyze}
-                disabled={!allFilled}
+              <button onClick={handleAnalyze} disabled={!allFilled || analyzing}
                 className="flex items-center justify-center font-semibold rounded-xl transition-all"
                 style={{
-                  width: '100%',
-                  padding: '14px 0',
-                  gap: 8,
-                  fontSize: 'var(--font-size-body)',
+                  width: '100%', padding: '14px 0', gap: 8, fontSize: 'var(--font-size-body)',
                   background: allFilled ? 'var(--primary)' : 'var(--muted)',
                   color: allFilled ? 'var(--primary-foreground)' : 'var(--muted-foreground)',
-                  cursor: allFilled ? 'pointer' : 'not-allowed',
-                  opacity: allFilled ? 1 : 0.5,
-                }}
-              >
-                <FlaskConical size={18} />
-                Analyze Enrichment
+                  cursor: allFilled ? 'pointer' : 'not-allowed', opacity: allFilled ? 1 : 0.5,
+                }}>
+                {analyzing ? <Loader2 size={18} className="animate-spin" /> : <FlaskConical size={18} />}
+                {analyzing ? 'Analyzing...' : 'Analyze Enrichment'}
               </button>
             </div>
           </div>
         </FadeIn>
 
-        {/* Results placeholder */}
-        <FadeIn>
-          <div
-            className="rounded-xl border border-dashed border-border/50 mt-8 text-center"
-            style={{ padding: 60, background: 'var(--glass-bg)', backdropFilter: 'blur(var(--glass-blur))' }}
-          >
-            <TrendingUp size={32} className="text-muted-foreground mx-auto mb-3" style={{ opacity: 0.3 }} />
-            <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)' }}>
-              Upload files and click Analyze to see cross-round enrichment results
-            </p>
-          </div>
-        </FadeIn>
+        {error && (
+          <FadeIn>
+            <div className="rounded-xl border border-red-500/30 mt-8 flex items-center" style={{ padding: 16, gap: 10, background: 'color-mix(in oklch, #ef4444 8%, transparent)' }}>
+              <AlertCircle size={16} className="text-red-500" />
+              <span className="text-red-600" style={{ fontSize: 'var(--font-size-small)' }}>{error}</span>
+            </div>
+          </FadeIn>
+        )}
+
+        {result && (
+          <FadeIn>
+            <div className="rounded-xl border border-border/50 mt-8" style={{ padding: 28, background: 'var(--glass-bg)', backdropFilter: 'blur(var(--glass-blur))' }}>
+              <div className="flex items-center justify-between mb-4">
+                <span className="font-semibold" style={{ fontSize: 'var(--font-size-body)' }}>Enrichment Results</span>
+                <span className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)' }}>
+                  {result.n} sequences · {result.numClusters} clusters · {result.method}
+                </span>
+              </div>
+
+              {/* Silhouette badge */}
+              <div className="flex items-center mb-6" style={{ gap: 10 }}>
+                <span className="text-xs text-muted-foreground">Silhouette:</span>
+                <span className="text-sm font-bold tabular-nums">{result.silhouetteScore.toFixed(3)}</span>
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${
+                  result.quality === 'strong' ? 'text-emerald-700 bg-emerald-500/10 border-emerald-500/30' :
+                  result.quality === 'moderate' ? 'text-blue-700 bg-blue-500/10 border-blue-500/30' :
+                  'text-amber-700 bg-amber-500/10 border-amber-500/30'
+                }`}>{result.quality}</span>
+              </div>
+
+              {/* Cluster table */}
+              <div className="overflow-x-auto">
+                <table className="w-full" style={{ fontSize: 'var(--font-size-small)' }}>
+                  <thead>
+                    <tr className="text-left text-muted-foreground border-b border-border/50">
+                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>Cluster</th>
+                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>Fold Change</th>
+                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>Direction</th>
+                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>Rounds</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.enrichment.clusterFoldChanges.map((fc, i) => (
+                      <tr key={i} className="border-b border-border/30 hover:bg-muted/20 transition-colors">
+                        <td style={{ padding: '10px 12px' }}>
+                          <span className="font-mono font-bold">#{i + 1}</span>
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span className={`font-bold tabular-nums ${
+                            result.enrichment.clusterDirections[i] === 'up' ? 'text-emerald-600' :
+                            result.enrichment.clusterDirections[i] === 'down' ? 'text-red-500' :
+                            'text-muted-foreground'
+                          }`}>
+                            {fc >= 100 ? '>100×' : fc.toFixed(1) + '×'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span className="flex items-center" style={{ gap: 4 }}>
+                            <DirectionIcon direction={result.enrichment.clusterDirections[i]} />
+                            <span className="capitalize">{result.enrichment.clusterDirections[i]}</span>
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span className="text-muted-foreground">{result.enrichment.roundLabels.join(' → ')}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </FadeIn>
+        )}
+
+        {!result && !error && (
+          <FadeIn>
+            <div className="rounded-xl border border-dashed border-border/50 mt-8 text-center"
+              style={{ padding: 60, background: 'var(--glass-bg)', backdropFilter: 'blur(var(--glass-blur))' }}>
+              <TrendingUp size={32} className="text-muted-foreground mx-auto mb-3" style={{ opacity: 0.3 }} />
+              <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)' }}>
+                Upload files and click Analyze to see cross-round enrichment results
+              </p>
+            </div>
+          </FadeIn>
+        )}
       </div>
     </div>
   )

@@ -12,6 +12,7 @@ import os
 import numpy as np
 from collections import Counter
 from profile_cluster import cluster_by_profile, permutation_test, fit_abundance_model
+from profile_cluster import merge_cross_round_data, compute_cluster_enrichment
 
 # ============================================================
 # Module-level cache for dot-brackets (avoids re-folding)
@@ -1107,6 +1108,18 @@ class AnalysisHandler(BaseHTTPRequestHandler):
 
         handler = handlers.get(self.path)
         if handler:
+
+            # === Special case: /enrich_analyze receives rounds, not sequences ===
+            if self.path == '/enrich_analyze':
+                data = json.loads(body)
+                result = self.handle_enrich_analyze(data)
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.end_headers()
+                self.wfile.write(json.dumps(result).encode())
+                return
+
             try:
                 data = json.loads(body)
                 sequences = data.get('sequences', [])
@@ -1379,6 +1392,59 @@ class AnalysisHandler(BaseHTTPRequestHandler):
                 'threshold': similarity_threshold,
                 'featureMode': feature_mode,
             },
+        }
+
+    def handle_enrich_analyze(self, data):
+        """
+        Cross-round enrichment analysis.
+        Receives: { rounds: [{ label, sequences, readCounts }, ...], method, maxClusters, ... }
+        Returns: clustering result + per-cluster foldChange + direction
+        """
+        rounds = data.get('rounds', [])
+        if len(rounds) < 2:
+            return {'success': False, 'message': 'At least 2 rounds required'}
+
+        # Step 1: Merge
+        merged = merge_cross_round_data(rounds)
+        sequences = merged['sequences']
+        total_reads = merged['totalReads']
+        print(f'[EnrichAnalyze] Merged {len(sequences)} unique sequences across {len(rounds)} rounds', flush=True)
+
+        if len(sequences) < 3:
+            return {'success': False, 'message': 'Need at least 3 unique sequences after merge'}
+
+        # Step 2: Cluster (reuse optimal_clustering)
+        result = compute_optimal_clustering(
+            sequences,
+            method=data.get('method', 'auto'),
+            max_clusters=data.get('maxClusters', 30),
+            min_clusters=data.get('minClusters', 2),
+            read_counts=total_reads,
+            abundance_threshold=data.get('abundanceThreshold', 0),
+            do_permutation_test=data.get('doPermutationTest', True),
+            n_permutations=data.get('nPermutations', 1000),
+            selection_criterion=data.get('selectionCriterion', 'silhouette'),
+        )
+
+        if not result.get('success'):
+            return {'success': False, 'message': 'Clustering failed: ' + result.get('message', 'unknown')}
+
+        # Step 3: Enrichment (fold-change + direction)
+        enrichment = compute_cluster_enrichment(result['clusterIds'], merged)
+
+        return {
+            'success': True,
+            'clusterIds': result['clusterIds'],
+            'sequences': sequences,
+            'numClusters': result['numClusters'],
+            'method': result['method'],
+            'silhouetteScore': result.get('silhouetteScore', 0),
+            'quality': result.get('quality', 'weak'),
+            'featureMode': result.get('featureMode', 'kmer'),
+            'variableLen': result.get('variableLen', 0),
+            'enrichment': enrichment,
+            'roundLabels': merged['roundLabels'],
+            'n': len(sequences),
         }
 
     def do_OPTIONS(self):

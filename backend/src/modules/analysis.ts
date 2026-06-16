@@ -630,3 +630,41 @@ analysisRouter.post('/network_graph', async (req: Request, res: Response) => {
     res.status(503).json({ success: false, message: msg })
   }
 })
+
+// Cross-Round Enrichment Analysis
+analysisRouter.post('/enrich/analyze', async (req: Request, res: Response) => {
+  const { rounds, method, maxClusters, minClusters, abundanceThreshold, selectionCriterion } = req.body
+
+  if (!rounds || !Array.isArray(rounds) || rounds.length < 2) {
+    res.status(400).json({ success: false, message: 'At least 2 rounds required' })
+    return
+  }
+
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 300000)
+    const resp = await fetch('http://localhost:4003/enrich_analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        rounds,
+        method: method || 'auto',
+        maxClusters: maxClusters || 30,
+        ...(minClusters ? { minClusters } : {}),
+        ...(abundanceThreshold ? { abundanceThreshold } : {}),
+        ...(selectionCriterion ? { selectionCriterion } : {}),
+      }),
+      signal: controller.signal,
+    })
+    clearTimeout(timeout)
+    if (!resp.ok) throw new Error(`Enrichment service returned ${resp.status}`)
+    const json = await resp.json()
+    res.json(json)
+  } catch (err: any) {
+    const isConnRefused = err.message?.includes('ECONNREFUSED') || err.message?.includes('fetch failed')
+    const msg = isConnRefused
+      ? 'Analysis service (port 4003) is not running.'
+      : `Enrichment error: ${err.message}`
+    res.status(503).json({ success: false, message: msg })
+  }
+})
