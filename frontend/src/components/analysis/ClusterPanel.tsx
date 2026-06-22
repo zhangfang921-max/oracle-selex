@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { ChevronDown, ChevronRight, Layers, Dna, Users, TrendingUp, ArrowRight, Loader2, Activity, FlaskConical, FileSpreadsheet } from 'lucide-react'
+import { ChevronDown, ChevronRight, Layers, Dna, Users, TrendingUp, ArrowRight, Loader2, Activity, FlaskConical, FileSpreadsheet, Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FadeIn, Stagger } from '@/components/MotionPrimitives'
 import { ClusterCharts } from './ClusterCharts'
@@ -64,6 +64,63 @@ function exportClusterCSV(data: SequenceCluster[]) {
   const a = document.createElement('a')
   a.href = url
   a.download = `cluster_results_${data.length}clusters.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+/** Export cluster data as JSON (full detail, per-member sequences included) */
+function exportClusterJSON(data: SequenceCluster[], clusterMeta?: ClusterMeta | null) {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    totalClusters: data.length,
+    totalSequences: data.reduce((s, c) => s + c.size, 0),
+    clusterMeta: clusterMeta || null,
+    clusters: data.map((c, i) => ({
+      rank: i + 1,
+      id: c.id,
+      representative: c.representative,
+      size: c.size,
+      avgEnrichmentFold: c.avgEnrichmentFold === Infinity ? 'Infinity' : c.avgEnrichmentFold,
+      maxEnrichmentFold: c.maxEnrichmentFold === Infinity ? 'Infinity' : c.maxEnrichmentFold,
+      avgMaxPercentRead: c.avgMaxPercentRead,
+      g4Score: c.g4Score,
+      g4Risk: c.g4Risk,
+      cGcC: c.cGcC,
+      g4Hunter: c.g4Hunter ?? 0,
+      g4NN: c.g4NN ?? 0,
+      numG4Motifs: c.numG4Motifs,
+      g4Motifs: c.g4Motifs || [],
+      gRichRegions: c.gRichRegions || [],
+      rnaFoldWithG4: c.rnaFold ? {
+        dotBracket: c.rnaFold.dotBracket,
+        mfe: c.rnaFold.mfe,
+        numBasePairs: c.rnaFold.numBasePairs,
+        hasGQuad: c.rnaFold.hasGQuad,
+        engine: c.rnaFold.engine,
+      } : null,
+      rnaFoldWithoutG4: c.rnaFoldNoG4 ? {
+        dotBracket: c.rnaFoldNoG4.dotBracket,
+        mfe: c.rnaFoldNoG4.mfe,
+        numBasePairs: c.rnaFoldNoG4.numBasePairs,
+        engine: c.rnaFoldNoG4.engine,
+      } : null,
+      members: c.members.map((m) => ({
+        sequence: m.sequence,
+        enrichmentFold: m.enrichmentFold === Infinity ? 'Infinity' : m.enrichmentFold,
+        maxPercentRead: m.maxPercentRead,
+        totalReads: m.totalReads,
+        presentInRounds: m.presentInRounds,
+        similarity: m.similarity,
+      })),
+    })),
+  }
+
+  const jsonStr = JSON.stringify(payload, null, 2)
+  const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `cluster_full_data_${data.length}clusters.json`
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -855,14 +912,26 @@ export function ClusterPanel({
                 Clusters sorted by Z-score (enrichment significance). Hover over Z values for explanation.
               </p>
             </div>
-            <button
-              onClick={() => exportClusterCSV(data)}
-              className="flex items-center font-medium rounded-lg border border-border/50 hover:bg-muted/50 transition-colors cursor-pointer"
-              style={{ padding: '8px 16px', gap: 6, fontSize: 'var(--font-size-small)', background: 'var(--glass-bg)', backdropFilter: 'blur(8px)' }}
-            >
-              <FileSpreadsheet size={15} />
-              Export CSV
-            </button>
+            <div className="flex items-center" style={{ gap: 6 }}>
+              <button
+                onClick={() => exportClusterCSV(data)}
+                className="flex items-center font-medium rounded-lg border border-border/50 hover:bg-muted/50 transition-colors cursor-pointer"
+                style={{ padding: '8px 16px', gap: 6, fontSize: 'var(--font-size-small)', background: 'var(--glass-bg)', backdropFilter: 'blur(8px)' }}
+                title="Export summary CSV (cluster-level, 17 columns)"
+              >
+                <FileSpreadsheet size={15} />
+                CSV
+              </button>
+              <button
+                onClick={() => exportClusterJSON(data, clusterMeta)}
+                className="flex items-center font-medium rounded-lg border border-primary/30 hover:bg-primary/5 transition-colors cursor-pointer"
+                style={{ padding: '8px 16px', gap: 6, fontSize: 'var(--font-size-small)', background: 'var(--glass-bg)', backdropFilter: 'blur(8px)', color: 'var(--primary)' }}
+                title="Export full data as JSON (per-member sequences, G4 motifs, RNA structures)"
+              >
+                <Download size={15} />
+                JSON (Full)
+              </button>
+            </div>
           </div>
         </div>
       </FadeIn>

@@ -15,7 +15,8 @@ export async function generateExcel(
   enrichmentData?: any[],
   g4Data?: any[],
   rnaFoldData?: any[],
-  motifData?: any
+  motifData?: any,
+  clusterData?: any[]
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook()
   workbook.creator = 'SELEX Analyzer'
@@ -190,6 +191,59 @@ export async function generateExcel(
         reverseComplement: m.reverseComplement,
       })
       row.eachCell((cell) => { Object.assign(cell, { style: dataStyle }) })
+    })
+  }
+
+  // === Clusters Sheet ===
+  if (clusterData && clusterData.length > 0) {
+    const clusterSheet = workbook.addWorksheet('Clusters')
+    clusterSheet.columns = [
+      { header: 'Cluster ID', key: 'id', width: 12 },
+      { header: 'Rank', key: 'rank', width: 8 },
+      { header: 'Representative Sequence', key: 'representative', width: 50 },
+      { header: 'Members', key: 'size', width: 10 },
+      { header: 'Avg Enrichment Fold', key: 'avgEnrichmentFold', width: 18 },
+      { header: 'Max Enrichment Fold', key: 'maxEnrichmentFold', width: 18 },
+      { header: 'Avg Max % Read', key: 'avgMaxPercentRead', width: 16 },
+      { header: 'G4 Score', key: 'g4Score', width: 10 },
+      { header: 'G4 Risk', key: 'g4Risk', width: 10 },
+      { header: 'cGcC', key: 'cGcC', width: 8 },
+      { header: 'G4Hunter', key: 'g4Hunter', width: 10 },
+      { header: 'G4NN', key: 'g4NN', width: 8 },
+      { header: 'G4 Motifs', key: 'numG4Motifs', width: 10 },
+      { header: 'MFE with G4', key: 'mfeWithG4', width: 14 },
+      { header: 'MFE without G4', key: 'mfeWithoutG4', width: 16 },
+      { header: 'Dot-Bracket (G4)', key: 'dotBracketG4', width: 50 },
+      { header: 'Member Sequences', key: 'memberSeqs', width: 60 },
+    ]
+    clusterSheet.getRow(1).eachCell((cell) => { Object.assign(cell, { style: headerStyle }) })
+
+    clusterData.forEach((cluster: any, idx: number) => {
+      const row = clusterSheet.addRow({
+        id: cluster.id,
+        rank: idx + 1,
+        representative: cluster.representative,
+        size: cluster.size,
+        avgEnrichmentFold: cluster.avgEnrichmentFold === Infinity ? 'Inf' : (cluster.avgEnrichmentFold ?? ''),
+        maxEnrichmentFold: cluster.maxEnrichmentFold === Infinity ? 'Inf' : (cluster.maxEnrichmentFold ?? ''),
+        avgMaxPercentRead: cluster.avgMaxPercentRead != null ? Math.round(cluster.avgMaxPercentRead * 10000) / 10000 : '',
+        g4Score: cluster.g4Score ?? '',
+        g4Risk: cluster.g4Risk ?? '',
+        cGcC: cluster.cGcC?.toFixed(2) ?? '',
+        g4Hunter: (cluster.g4Hunter ?? 0).toFixed(3),
+        g4NN: (cluster.g4NN ?? 0).toFixed(3),
+        numG4Motifs: cluster.numG4Motifs ?? '',
+        mfeWithG4: cluster.rnaFold?.mfe ?? '',
+        mfeWithoutG4: cluster.rnaFoldNoG4?.mfe ?? '',
+        dotBracketG4: cluster.rnaFold?.dotBracket ?? '',
+        memberSeqs: cluster.members?.map((m: any) => m.sequence).join('; ') ?? '',
+      })
+      row.eachCell((cell) => { Object.assign(cell, { style: dataStyle }) })
+      if (idx % 2 === 0) {
+        row.eachCell((cell) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } }
+        })
+      }
     })
   }
 

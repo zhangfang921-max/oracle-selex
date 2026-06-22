@@ -490,9 +490,19 @@ export default function AnalysisPage() {
   const handleExport = useCallback(async () => {
     if (!analysisId) return
     try {
+      const entries = getSequenceEntries()
+      const enrichmentForExport = entries.map((e) => ({
+        sequence: e.sequence,
+        rounds: e.rounds || [],
+        enrichmentFold: e.enrichmentFold ?? null,
+        maxPercentRead: e.maxPercentRead,
+        totalReads: e.totalReads,
+        presentInRounds: e.presentInRounds,
+      }))
       const blob = await exportMutation.mutateAsync({
         analysisId,
-        enrichmentData: [],
+        enrichmentData: enrichmentForExport,
+        clusterData,
       })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -504,7 +514,7 @@ export default function AnalysisPage() {
     } catch {
       toast.error('Export failed')
     }
-  }, [analysisId, analysis, exportMutation])
+  }, [analysisId, analysis, exportMutation, getSequenceEntries, clusterData])
 
   // Workflow steps (simplified to 2)
   const workflowSteps: WorkflowStep[] = [
@@ -764,10 +774,12 @@ export default function AnalysisPage() {
                             <option value="sequence">Manual (Sequence Identity)</option>
                             <option value="auto-optimal">Auto-Optimal ML</option>
                           </optgroup>
+                          {import.meta.env.VITE_SHOW_STRUCTURE_PROFILE !== 'false' && (
                           <optgroup label="Structure">
                             <option value="structure">Manual (dot-bracket)</option>
                             <option value="profile">Structure Profile</option>
                           </optgroup>
+                          )}
                         </select>
                       </div>
                       <span className="text-[10px] text-muted-foreground" style={{ maxWidth: 220 }}>

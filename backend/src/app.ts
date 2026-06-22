@@ -8,6 +8,7 @@ import { errorHandler } from './middleware/errorHandler'
 import { httpLogger } from './middleware/logger'
 import { systemRouter } from './modules/system'
 import { analysisRouter } from './modules/analysis'
+import { enrichRouter } from './modules/enrichment'
 
 export const createApp = (): Application => {
   const app = express()
@@ -36,6 +37,9 @@ export const createApp = (): Application => {
   app.use(env.API_PREFIX, systemRouter)
 
   app.use(`${env.API_PREFIX}/analysis`, analysisRouter)
+
+  // Enrichment analysis (cross-round)
+  app.use(`${env.API_PREFIX}/enrich`, enrichRouter)
 
   // Serve React frontend (production build)
   app.use(express.static(path.resolve(__dirname, '../../frontend/dist')))

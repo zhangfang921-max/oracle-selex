@@ -290,7 +290,7 @@ analysisRouter.post('/rnafold', async (req: Request, res: Response) => {
 
 // Export results to Excel
 analysisRouter.post('/export', async (req: Request, res: Response) => {
-  const { analysisId, enrichmentData, g4Data, rnaFoldData, motifData } = req.body
+  const { analysisId, enrichmentData, g4Data, rnaFoldData, motifData, clusterData } = req.body
 
   const analysis = await prisma.analysis.findUnique({
     where: { id: analysisId },
@@ -308,7 +308,7 @@ analysisRouter.post('/export', async (req: Request, res: Response) => {
   }
 
   const plainAnalysis = { ...analysis, rounds: toPlainRounds(analysis.rounds) }
-  const buffer = await generateExcel(plainAnalysis, enrichmentData, g4Data, rnaFoldData, motifData)
+  const buffer = await generateExcel(plainAnalysis, enrichmentData, g4Data, rnaFoldData, motifData, clusterData)
 
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
   res.setHeader('Content-Disposition', `attachment; filename="${analysis.name}_results.xlsx"`)

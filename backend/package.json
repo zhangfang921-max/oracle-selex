@@ -2,7 +2,6 @@
   "name": "spec-template-backend",
   "version": "1.0.0",
   "description": "Backend API server for full-stack web application template",
-  
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -35,6 +34,7 @@
     "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "express-async-errors": "^3.1.1",
+    "http-proxy-middleware": "^4.1.1",
     "multer": "^2.1.1",
     "pino": "^10.1.0",
     "pino-http": "^11.0.0",

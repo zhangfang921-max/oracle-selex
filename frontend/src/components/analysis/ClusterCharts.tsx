@@ -120,7 +120,10 @@ export function ClusterCharts({ data, featureMode, silhouetteScore, quality, per
 
   const exportPNG = useCallback(async () => {
     if (!chartRef.current) return
-    await exportElementAsPNG(chartRef.current, 'cluster_analysis_300dpi.png')
+    const ok = await exportElementAsPNG(chartRef.current, 'cluster_analysis_300dpi.png')
+    if (!ok) {
+      alert('PNG export failed. Please use "Save SVG" instead, or right-click individual charts to save as image.')
+    }
   }, [])
 
   if (data.length === 0) return null
@@ -155,19 +158,21 @@ export function ClusterCharts({ data, featureMode, silhouetteScore, quality, per
             </button>
             <button
               onClick={exportSVG}
-              className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
-              style={{ padding: '5px 10px', gap: 4 }}
+              className="flex items-center text-xs font-semibold rounded-md border border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary transition-colors cursor-pointer"
+              style={{ padding: '6px 12px', gap: 5 }}
+              title="Export all charts as a single SVG file (vector, editable in Illustrator)"
             >
-              <FileType size={12} />
-              SVG
+              <FileType size={13} />
+              Save SVG
             </button>
             <button
               onClick={exportPNG}
-              className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
-              style={{ padding: '5px 10px', gap: 4 }}
+              className="flex items-center text-xs font-semibold rounded-md border border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary transition-colors cursor-pointer"
+              style={{ padding: '6px 12px', gap: 5 }}
+              title="Export all charts as high-resolution PNG (300dpi, publication-ready)"
             >
-              <Download size={12} />
-              PNG (300dpi)
+              <Download size={13} />
+              Save PNG
             </button>
           </div>
         </div>
@@ -195,7 +200,7 @@ export function ClusterCharts({ data, featureMode, silhouetteScore, quality, per
                 </span>
               </div>
               <p className="text-[10px] text-muted-foreground italic">
-                Applies to all charts below (Bubble, Heatmap, MFE, Distance Matrix)
+                Applies to all charts (A–D). Heatmap (C) and Distance Matrix are capped at 20 clusters for readability.
               </p>
             </div>
           </div>
@@ -245,7 +250,7 @@ function BubbleChart({ data }: { data: SequenceCluster[] }) {
   const yAxisMetric = selectedMetric ?? defaultMetric
 
   const chartData = useMemo(() => {
-    return data.slice(0, 30).map((c, i) => {
+    return data.map((c, i) => {
       let xVal: number
       if (hasEnrichment) {
         let fold = c.avgEnrichmentFold
@@ -298,19 +303,21 @@ function BubbleChart({ data }: { data: SequenceCluster[] }) {
 
   return (
     <div>
-      <div className="flex items-center gap-3" style={{ marginBottom: 8 }}>
-        <p className="text-sm font-semibold text-muted-foreground">
-          A. {hasEnrichment ? `Enrichment Fold vs ${titleY}` : `Read Abundance vs ${titleY}`}
-        </p>
-        <select
-          value={yAxisMetric}
-          onChange={(e) => setSelectedMetric(e.target.value as YMetric)}
-          className="text-xs border border-border rounded px-2 py-0.5 bg-background text-foreground cursor-pointer hover:border-primary/50 transition-colors"
-        >
-          {Y_METRIC_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>{opt.label}</option>
-          ))}
-        </select>
+      <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
+        <div className="flex items-center gap-3">
+          <p className="text-sm font-semibold text-muted-foreground">
+            A. {hasEnrichment ? `Enrichment Fold vs ${titleY}` : `Read Abundance vs ${titleY}`}
+          </p>
+          <select
+            value={yAxisMetric}
+            onChange={(e) => setSelectedMetric(e.target.value as YMetric)}
+            className="text-xs border border-border rounded px-2 py-0.5 bg-background text-foreground cursor-pointer hover:border-primary/50 transition-colors"
+          >
+            {Y_METRIC_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
+        </div>
       </div>
       <p className="text-[10px] text-muted-foreground" style={{ marginBottom: 6 }}>
         Bubble size = cluster members; Color = MFE (blue = stable, red = unstable)
@@ -376,7 +383,7 @@ function BubbleChart({ data }: { data: SequenceCluster[] }) {
 
 function ClusterSizeChart({ data }: { data: SequenceCluster[] }) {
   const chartData = useMemo(() => {
-    return data.slice(0, 20).map((c, i) => ({
+    return data.map((c, i) => ({
       rank: `#${i + 1}`,
       size: c.size,
       isG4: g4Pass(c) >= 2,
@@ -387,7 +394,7 @@ function ClusterSizeChart({ data }: { data: SequenceCluster[] }) {
   return (
     <div>
       <p className="text-sm font-semibold text-muted-foreground" style={{ marginBottom: 8 }}>
-        B. Cluster Size Distribution (Top 20)
+        B. Cluster Size Distribution
       </p>
       <p className="text-[10px] text-muted-foreground" style={{ marginBottom: 6 }}>
         Green = G4 positive (≥2/3 thresholds passed)
@@ -431,7 +438,7 @@ function HeatmapChart({ data }: { data: SequenceCluster[] }) {
   const metrics = ['cGcC', 'G4Hunter', 'G4NN', 'MFE'] as const
   const thresholds = [4.5, 0.9, 0.5, -10] // MFE threshold: stable if <= -10
 
-  const topClusters = data.slice(0, 15)
+  const topClusters = data.slice(0, Math.min(20, data.length))
 
   // Normalize values for color mapping
   const normalized = useMemo(() => {
@@ -599,7 +606,6 @@ function MFEDistributionChart({ data }: { data: SequenceCluster[] }) {
   const chartData = useMemo(() => {
     return data
       .filter((c) => c.rnaFold && c.rnaFoldNoG4)
-      .slice(0, 25)
       .map((c, i) => ({
         rank: `#${i + 1}`,
         withG4: c.rnaFold!.mfe,

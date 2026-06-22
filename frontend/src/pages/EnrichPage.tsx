@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, Fragment } from 'react'
 import { FadeIn } from '@/components/MotionPrimitives'
 import { ArrowLeft, Upload, FlaskConical, TrendingUp, TrendingDown, Minus, Loader2, AlertCircle } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -17,10 +17,12 @@ interface RoundData {
 interface EnrichResult {
   success: boolean
   message?: string
-  numClusters: number
+  nClusters: number
   method: string
   silhouetteScore: number
   quality: string
+  clusterIds: number[]
+  sequences: string[]
   enrichment: {
     clusterFoldChanges: number[]
     clusterDirections: string[]
@@ -31,28 +33,39 @@ interface EnrichResult {
 }
 
 function parseFasta(text: string): { sequences: string[]; counts: number[] } {
-  const sequences: string[] = []
-  const counts: number[] = []
+  const seqMap = new Map<string, number>()
   const lines = text.split('\n')
   let currentSeq = ''
+  let currentCount = 1
 
   for (const line of lines) {
     const trimmed = line.trim()
     if (trimmed.startsWith('>')) {
+      // Save previous sequence
       if (currentSeq) {
-        sequences.push(currentSeq)
-        counts.push(1)
+        seqMap.set(currentSeq, (seqMap.get(currentSeq) || 0) + currentCount)
         currentSeq = ''
+      }
+      // Try to extract read count from header
+      // Format: >seq_id-481  or  >seq_id count=481  or  >seq_id (481)
+      currentCount = 1
+      const countMatch = trimmed.match(/[-_](\d+)$/) || trimmed.match(/count[=:](\d+)/i) || trimmed.match(/\((\d+)\)$/)
+      if (countMatch) {
+        const parsed = parseInt(countMatch[1], 10)
+        if (parsed > 0) currentCount = parsed
       }
     } else if (trimmed && !trimmed.startsWith('@') && !trimmed.startsWith('+')) {
       currentSeq += trimmed.replace(/\s/g, '')
     }
   }
   if (currentSeq) {
-    sequences.push(currentSeq)
-    counts.push(1)
+    seqMap.set(currentSeq, (seqMap.get(currentSeq) || 0) + currentCount)
   }
-  return { sequences, counts }
+
+  return {
+    sequences: Array.from(seqMap.keys()),
+    counts: Array.from(seqMap.values()),
+  }
 }
 
 function parseFastq(text: string): { sequences: string[]; counts: number[] } {
@@ -102,6 +115,8 @@ export default function EnrichPage() {
   const [analyzing, setAnalyzing] = useState(false)
   const [result, setResult] = useState<EnrichResult | null>(null)
   const [error, setError] = useState('')
+  const [expandedCluster, setExpandedCluster] = useState<number | null>(null)
+  const [topN, setTopN] = useState(500)
 
   const addRound = () => setRounds([...rounds, { file: null, round: `R${rounds.length + 1}` }])
 
@@ -134,7 +149,9 @@ export default function EnrichPage() {
       const roundData: RoundData[] = []
       for (const r of rounds) {
         if (!r.file) continue
+        console.log(`[Enrich] Parsing ${r.round}: ${r.file.name} (${(r.file.size / 1024).toFixed(1)} KB)`)
         const parsed = await parseFile(r.file)
+        console.log(`[Enrich] ${r.round}: ${parsed.sequences.length} sequences, total reads: ${parsed.counts.reduce((a,b) => a+b, 0)}`)
         roundData.push({ label: r.round, sequences: parsed.sequences, readCounts: parsed.counts })
       }
 
@@ -145,19 +162,24 @@ export default function EnrichPage() {
       }
 
       // Call API
+      console.log(`[Enrich] Sending ${roundData.length} rounds to API...`)
       const resp = await fetch('/api/analysis/enrich/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rounds: roundData }),
+        body: JSON.stringify({ rounds: roundData, topN }),
       })
 
+      console.log(`[Enrich] API response: ${resp.status} ${resp.statusText}`)
       const json = await resp.json()
       if (!json.success) {
+        console.error('[Enrich] API error:', json.message)
         setError(json.message || 'Analysis failed')
       } else {
+        console.log(`[Enrich] Success: ${json.numClusters} clusters, ${json.enrichment?.clusterFoldChanges?.length || 0} fold-changes`)
         setResult(json)
       }
     } catch (e: any) {
+      console.error('[Enrich] Exception:', e.message, e.stack)
       setError(e.message || 'Network error')
     } finally {
       setAnalyzing(false)
@@ -224,6 +246,19 @@ export default function EnrichPage() {
             <button onClick={addRound} className="text-muted-foreground hover:text-foreground transition-colors flex items-center"
               style={{ gap: 6, fontSize: 'var(--font-size-small)', marginTop: 4 }}>+ Add round</button>
 
+            <div className="flex items-center mt-4" style={{ gap: 12 }}>
+              <label className="text-muted-foreground flex items-center" style={{ gap: 6, fontSize: 'var(--font-size-small)' }}>
+                <span>TopN:</span>
+                <input type="number" min={50} max={5000} step={50} value={topN}
+                  onChange={e => setTopN(parseInt(e.target.value) || 500)}
+                  className="rounded border border-border/50 bg-transparent text-center font-mono"
+                  style={{ width: 72, padding: '4px 6px', fontSize: 'var(--font-size-small)' }} />
+              </label>
+              <span className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)' }}>
+                sequences retained before clustering
+              </span>
+            </div>
+
             <div style={{ marginTop: 24 }}>
               <button onClick={handleAnalyze} disabled={!allFilled || analyzing}
                 className="flex items-center justify-center font-semibold rounded-xl transition-all"
@@ -241,21 +276,18 @@ export default function EnrichPage() {
         </FadeIn>
 
         {error && (
-          <FadeIn>
-            <div className="rounded-xl border border-red-500/30 mt-8 flex items-center" style={{ padding: 16, gap: 10, background: 'color-mix(in oklch, #ef4444 8%, transparent)' }}>
+          <div className="rounded-xl border border-red-500/30 mt-8 flex items-center" style={{ padding: 16, gap: 10, background: 'color-mix(in oklch, #ef4444 8%, transparent)' }}>
               <AlertCircle size={16} className="text-red-500" />
               <span className="text-red-600" style={{ fontSize: 'var(--font-size-small)' }}>{error}</span>
             </div>
-          </FadeIn>
         )}
 
         {result && (
-          <FadeIn>
-            <div className="rounded-xl border border-border/50 mt-8" style={{ padding: 28, background: 'var(--glass-bg)', backdropFilter: 'blur(var(--glass-blur))' }}>
+          <div className="rounded-xl border border-border/50 mt-8" style={{ padding: 28, background: 'var(--glass-bg)', backdropFilter: 'blur(var(--glass-blur))' }}>
               <div className="flex items-center justify-between mb-4">
                 <span className="font-semibold" style={{ fontSize: 'var(--font-size-body)' }}>Enrichment Results</span>
                 <span className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)' }}>
-                  {result.n} sequences · {result.numClusters} clusters · {result.method}
+                  {result.n} sequences · {result.nClusters} clusters · {result.method}
                 </span>
               </div>
 
@@ -275,43 +307,113 @@ export default function EnrichPage() {
                 <table className="w-full" style={{ fontSize: 'var(--font-size-small)' }}>
                   <thead>
                     <tr className="text-left text-muted-foreground border-b border-border/50">
-                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>Cluster</th>
+                      <th style={{ padding: '8px 12px', fontWeight: 600, width: 70 }}>Cluster</th>
+                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>Sequences</th>
                       <th style={{ padding: '8px 12px', fontWeight: 600 }}>Fold Change</th>
                       <th style={{ padding: '8px 12px', fontWeight: 600 }}>Direction</th>
                       <th style={{ padding: '8px 12px', fontWeight: 600 }}>Rounds</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {result.enrichment.clusterFoldChanges.map((fc, i) => (
-                      <tr key={i} className="border-b border-border/30 hover:bg-muted/20 transition-colors">
-                        <td style={{ padding: '10px 12px' }}>
-                          <span className="font-mono font-bold">#{i + 1}</span>
-                        </td>
-                        <td style={{ padding: '10px 12px' }}>
-                          <span className={`font-bold tabular-nums ${
-                            result.enrichment.clusterDirections[i] === 'up' ? 'text-emerald-600' :
-                            result.enrichment.clusterDirections[i] === 'down' ? 'text-red-500' :
-                            'text-muted-foreground'
-                          }`}>
-                            {fc >= 100 ? '>100×' : fc.toFixed(1) + '×'}
-                          </span>
-                        </td>
-                        <td style={{ padding: '10px 12px' }}>
-                          <span className="flex items-center" style={{ gap: 4 }}>
-                            <DirectionIcon direction={result.enrichment.clusterDirections[i]} />
-                            <span className="capitalize">{result.enrichment.clusterDirections[i]}</span>
-                          </span>
-                        </td>
-                        <td style={{ padding: '10px 12px' }}>
-                          <span className="text-muted-foreground">{result.enrichment.roundLabels.join(' → ')}</span>
-                        </td>
-                      </tr>
-                    ))}
+                    {(() => {
+                      // Group sequences by cluster ID, sort by fold-change descending
+                      const groups: Record<number, string[]> = {}
+                      result.clusterIds.forEach((cid, si) => {
+                        if (!groups[cid]) groups[cid] = []
+                        groups[cid].push(result.sequences[si])
+                      })
+                      const cids = Object.keys(groups).map(Number)
+                        .sort((a, b) => {
+                          const fcA = result.enrichment.clusterFoldChanges[a - 1]
+                          const fcB = result.enrichment.clusterFoldChanges[b - 1]
+                          return fcB - fcA  // descending
+                        })
+
+                      return cids.map((cid) => {
+                        const seqs = groups[cid]
+                        const idx = cid - 1  // enrichment arrays are 0-indexed
+                        const fc = result.enrichment.clusterFoldChanges[idx]
+                        const dir = result.enrichment.clusterDirections[idx]
+                        const isExpanded = expandedCluster === cid
+
+                        return (
+                          <Fragment key={cid}>
+                            <tr
+                              onClick={() => setExpandedCluster(isExpanded ? null : cid)}
+                              className="border-b border-border/30 hover:bg-muted/20 transition-colors cursor-pointer"
+                            >
+                              <td style={{ padding: '10px 12px' }}>
+                                <span className="font-mono font-bold">#{cid}</span>
+                              </td>
+                              <td style={{ padding: '10px 12px' }}>
+                                <span className="text-muted-foreground">{seqs.length} seqs {isExpanded ? '▾' : '▸'}</span>
+                              </td>
+                              <td style={{ padding: '10px 12px' }}>
+                                <span className={`font-bold tabular-nums ${
+                                  dir === 'up' ? 'text-emerald-600' :
+                                  dir === 'down' ? 'text-red-500' :
+                                  'text-muted-foreground'
+                                }`}>
+                                  {fc >= 100 ? '>100×' : fc.toFixed(1) + '×'}
+                                </span>
+                              </td>
+                              <td style={{ padding: '10px 12px' }}>
+                                <span className="flex items-center" style={{ gap: 4 }}>
+                                  <DirectionIcon direction={dir} />
+                                  <span className="capitalize">{dir}</span>
+                                </span>
+                              </td>
+                              <td style={{ padding: '10px 12px' }}>
+                                <span className="text-muted-foreground">{result.enrichment.roundLabels.join(' → ')}</span>
+                              </td>
+                            </tr>
+                            {isExpanded && (
+                              <tr>
+                                <td colSpan={5} style={{ padding: 0 }}>
+                                  <div style={{ padding: '12px 16px', background: 'var(--muted)', borderBottom: '1px solid var(--border)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                                      <span className="font-semibold" style={{ fontSize: 'var(--font-size-small)' }}>
+                                        Sequences in Cluster #{cid} ({seqs.length} total)
+                                      </span>
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          navigator.clipboard.writeText(seqs.join('\\n'))
+                                        }}
+                                        className="px-3 py-1 rounded border border-border/50 hover:bg-background transition-colors"
+                                        style={{ fontSize: 'var(--font-size-tiny)' }}
+                                      >
+                                        Copy all
+                                      </button>
+                                    </div>
+                                    <div style={{ maxHeight: 200, overflow: 'auto' }}>
+                                      {seqs.slice(0, 50).map((seq, si) => (
+                                        <div key={si} className="font-mono text-muted-foreground" style={{
+                                          fontSize: 'var(--font-size-tiny)',
+                                          padding: '2px 0',
+                                          wordBreak: 'break-all'
+                                        }}>
+                                          {si + 1}. {seq}
+                                        </div>
+                                      ))}
+                                      {seqs.length > 50 && (
+                                        <div className="text-muted-foreground mt-2" style={{ fontSize: 'var(--font-size-tiny)', fontStyle: 'italic' }}>
+                                          ... and {seqs.length - 50} more sequences (click "Copy all" to get full list)
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        )
+                      })
+                    })()}
                   </tbody>
                 </table>
               </div>
             </div>
-          </FadeIn>
         )}
 
         {!result && !error && (

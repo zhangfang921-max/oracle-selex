@@ -94,7 +94,7 @@ export function DistanceMatrixChart({ data }: DistanceMatrixChartProps) {
     const { matrix, clusterIds, clusterSizes } = matrixData
     const n = matrix.length
 
-    // Limit to top 20 clusters for readability
+    // Limit to top 20 clusters for matrix readability (SVG size constraint)
     const limit = Math.min(n, 20)
     const cellSize = Math.max(28, Math.min(44, 500 / limit))
     const labelWidth = 55
