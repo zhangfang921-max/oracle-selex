@@ -1037,11 +1037,12 @@ export function ClusterPanel({
             Visualizations
           </p>
           <ClusterCharts
-            data={data}
+            data={sorted}
             featureMode={clusterMeta?.featureMode}
             silhouetteScore={clusterMeta?.silhouetteScore}
             quality={clusterMeta?.quality}
             permutation={clusterMeta?.permutation}
+            clusterMeta={clusterMeta}
           />
         </div>
       </FadeIn>

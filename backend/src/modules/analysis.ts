@@ -382,10 +382,13 @@ analysisRouter.post('/cluster', async (req: Request, res: Response) => {
 
   const repsWithG4 = clusters.map((cluster, idx) => {
     const g4 = g4Results[idx] ?? scoreG4(cluster.representative)
+    // G4 Risk based on threshold pass count (cGcC>4.5, G4Hunter>0.9, G4NN>0.5)
+    const passCount = (g4.cGcC > 4.5 ? 1 : 0) + ((g4.g4Hunter ?? 0) > 0.9 ? 1 : 0) + ((g4.g4NN ?? 0) > 0.5 ? 1 : 0)
+    const g4Risk = passCount >= 2 ? 'High' as const : passCount >= 1 ? 'Medium' as const : 'Low' as const
     return {
       ...cluster,
       g4Score: g4.g4Score,
-      g4Risk: g4.g4Score >= 1.0 ? 'High' as const : g4.g4Score >= 0.5 ? 'Medium' as const : 'Low' as const,
+      g4Risk,
       numG4Motifs: g4.numG4Motifs,
       cGcC: g4.cGcC,
       g4Hunter: g4.g4Hunter,
@@ -501,6 +504,34 @@ analysisRouter.post('/cluster_permutation', async (req: Request, res: Response) 
 // Inter-cluster distance matrix
 analysisRouter.post('/distance_matrix', async (req: Request, res: Response) => {
   await proxyToAnalysisService('distance_matrix', req, res)
+})
+
+// Cluster bubble chart data
+analysisRouter.post('/cluster-bubble', async (req: Request, res: Response) => {
+  const { clusters } = req.body
+  if (!clusters || !Array.isArray(clusters) || clusters.length === 0) {
+    res.status(400).json({ success: false, message: 'At least 1 cluster required' })
+    return
+  }
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 30000)
+    const resp = await fetch('http://localhost:4003/cluster-bubble', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clusters }),
+      signal: controller.signal,
+    })
+    clearTimeout(timeout)
+    if (!resp.ok) throw new Error(`Analysis service returned ${resp.status}`)
+    const json = await resp.json()
+    res.json(json)
+  } catch (err: any) {
+    const msg = err.message?.includes('ECONNREFUSED') || err.message?.includes('fetch failed')
+      ? 'Analysis service (port 4003) is not running.'
+      : `Cluster bubble error: ${err.message}`
+    res.status(503).json({ success: false, message: msg })
+  }
 })
 
 // Optimal clustering (ML-based: auto-selects best algorithm and K)

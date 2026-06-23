@@ -1,7 +1,6 @@
 import { useState, useCallback, useRef } from 'react'
-import { FadeIn } from '@/components/MotionPrimitives'
-import { Download, Loader2, Grid3X3, FileSpreadsheet } from 'lucide-react'
-import { exportElementAsPNG } from '@/lib/export-png'
+import { Loader2, Grid3X3, FileSpreadsheet, Camera } from 'lucide-react'
+import { downloadChartPanel } from '@/lib/svg-export'
 import { downloadCSV } from '@/lib/export-csv'
 import type { SequenceCluster } from '@/types/analysis'
 
@@ -65,11 +64,6 @@ export function DistanceMatrixChart({ data }: DistanceMatrixChartProps) {
     }
   }, [data])
 
-  const exportPNG = useCallback(async () => {
-    if (!chartRef.current) return
-    await exportElementAsPNG(chartRef.current, 'distance_matrix.png')
-  }, [])
-
   const exportCSV = useCallback(() => {
     if (!matrixData) return
     const { matrix, clusterIds, clusterSizes } = matrixData
@@ -115,7 +109,7 @@ export function DistanceMatrixChart({ data }: DistanceMatrixChartProps) {
     return (
       <svg className="recharts-surface" width={width} height={height} style={{ display: 'block', margin: '0 auto', maxWidth: '100%' }}>
         {/* Column headers */}
-        {clusterIds.slice(0, limit).map((cid, col) => (
+        {clusterIds.slice(0, limit).map((_cid, col) => (
           <g key={`col-${col}`}>
             <text
               x={labelWidth + col * cellSize + cellSize / 2}
@@ -123,7 +117,7 @@ export function DistanceMatrixChart({ data }: DistanceMatrixChartProps) {
               textAnchor="middle"
               style={{ fontSize: 10, fill: 'var(--muted-foreground)', fontWeight: 500 }}
             >
-              #{cid}
+              #{col + 1}
             </text>
             <text
               x={labelWidth + col * cellSize + cellSize / 2}
@@ -137,7 +131,7 @@ export function DistanceMatrixChart({ data }: DistanceMatrixChartProps) {
         ))}
 
         {/* Rows */}
-        {clusterIds.slice(0, limit).map((cid, row) => (
+        {clusterIds.slice(0, limit).map((_cid, row) => (
           <g key={`row-${row}`}>
             {/* Row label */}
             <text
@@ -146,7 +140,7 @@ export function DistanceMatrixChart({ data }: DistanceMatrixChartProps) {
               textAnchor="end"
               style={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
             >
-              #{cid} ({clusterSizes[row]})
+              #{row + 1} ({clusterSizes[row]})
             </text>
 
             {/* Cells */}
@@ -227,8 +221,8 @@ export function DistanceMatrixChart({ data }: DistanceMatrixChartProps) {
                 <button onClick={exportCSV} className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" style={{ padding: '5px 10px', gap: 4 }}>
                   <FileSpreadsheet size={12} /> CSV
                 </button>
-                <button onClick={exportPNG} className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" style={{ padding: '5px 10px', gap: 4 }}>
-                  <Download size={12} /> PNG (300dpi)
+                <button onClick={() => { if (chartRef.current) downloadChartPanel(chartRef.current, 'distance_matrix.svg') }} className="flex items-center text-xs font-medium rounded-md border border-primary/30 bg-primary/5 text-primary transition-colors cursor-pointer" style={{ padding: '5px 10px', gap: 4 }} title="Export as vector SVG (publication-ready)">
+                  <Camera size={12} /> Save SVG
                 </button>
               </>
             )}
@@ -282,12 +276,12 @@ export function DistanceMatrixChart({ data }: DistanceMatrixChartProps) {
           )}
 
           {computed && matrixData && (
-            <FadeIn>
-              <div className="overflow-x-auto">
+            <>
+              <div className="overflow-x-auto" style={{ marginBottom: 16 }}>
                 {renderMatrix()}
               </div>
 
-              <div className="flex items-center justify-center" style={{ gap: 16, marginTop: 12 }}>
+              <div className="flex items-center justify-center" style={{ gap: 16, marginBottom: 12 }}>
                 <div className="flex items-center" style={{ gap: 4 }}>
                   <div style={{ width: 12, height: 12, background: 'oklch(0.92 0.03 160)', border: '1px solid oklch(0.7 0.1 160)', borderRadius: 2 }} />
                   <span className="text-xs text-muted-foreground">Diagonal = intra-cluster cohesion</span>
@@ -298,11 +292,11 @@ export function DistanceMatrixChart({ data }: DistanceMatrixChartProps) {
                 </div>
               </div>
 
-              <p className="text-center text-muted-foreground" style={{ fontSize: 10, marginTop: 8 }}>
+              <p className="text-center text-muted-foreground" style={{ fontSize: 10 }}>
                 Fig. Inter-cluster distance matrix (cosine distance on 4-mer features). Green diagonal = intra-cluster average distance (lower = tighter cluster).
                 Off-diagonal = average distance between cluster pairs.
               </p>
-            </FadeIn>
+            </>
           )}
         </div>
       </div>

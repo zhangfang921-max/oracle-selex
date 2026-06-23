@@ -14,9 +14,10 @@ import {
   Legend,
   ReferenceLine,
 } from 'recharts'
-import { Download, Image, FileType, Settings2 } from 'lucide-react'
-import { exportElementAsPNG } from '@/lib/export-png'
+import { Image, FileType, Settings2, Camera } from 'lucide-react'
+import { downloadChartPanel } from '@/lib/svg-export'
 import { DistanceMatrixChart } from './DistanceMatrixChart'
+import { ClusterOverviewBubbleChart } from './ClusterOverviewBubbleChart'
 import type { SequenceCluster } from '@/types/analysis'
 
 interface ClusterChartsProps {
@@ -30,6 +31,11 @@ interface ClusterChartsProps {
     cluster_sizes: number[]
     threshold: number
   }
+  clusterMeta?: {
+    abundance?: {
+      enrichment_scores?: number[]
+    }
+  } | null
 }
 // Scientific color palette (oklch-based, printable)
 const COLORS = {
@@ -59,7 +65,7 @@ function g4Pass(c: SequenceCluster): number {
   return n
 }
 
-export function ClusterCharts({ data, featureMode, silhouetteScore, quality, permutation }: ClusterChartsProps) {
+export function ClusterCharts({ data, featureMode, silhouetteScore, quality, permutation, clusterMeta }: ClusterChartsProps) {
   const chartRef = useRef<HTMLDivElement>(null)
   const [maxVisibleClusters, setMaxVisibleClusters] = useState(0) // 0 = show all
   const [showGlobalSettings, setShowGlobalSettings] = useState(false)
@@ -75,55 +81,72 @@ export function ClusterCharts({ data, featureMode, silhouetteScore, quality, per
   // Export handlers
   const exportSVG = useCallback(() => {
     if (!chartRef.current) return
-    const svgElements = chartRef.current.querySelectorAll('svg.recharts-surface')
+    const svgElements = chartRef.current.querySelectorAll('svg.recharts-surface, svg[class*=\"recharts\"]')
     if (svgElements.length === 0) return
-
-    // Combine all charts into a single SVG for export
-    const container = chartRef.current.cloneNode(true) as HTMLElement
-    container.style.background = 'white'
-    container.style.padding = '20px'
 
     const svgNS = 'http://www.w3.org/2000/svg'
     const exportSvg = document.createElementNS(svgNS, 'svg')
     exportSvg.setAttribute('xmlns', svgNS)
     exportSvg.setAttribute('width', '1200')
-    exportSvg.setAttribute('height', '1600')
-    exportSvg.setAttribute('viewBox', '0 0 1200 1600')
 
-    // Add white background
+    let totalH = 0
+    const clones: SVGSVGElement[] = []
+
+    svgElements.forEach((svg) => {
+      const clone = svg.cloneNode(true) as SVGSVGElement
+      // Attach to DOM visibly so getComputedStyle returns actual rendered values
+      clone.style.cssText = 'position:fixed;left:0;top:0;opacity:0.01;pointer-events:none;z-index:99999'
+      document.body.appendChild(clone)
+
+      // Inline all computed styles
+      const allEls = clone.querySelectorAll('*')
+      allEls.forEach((el) => {
+        const e = el as SVGElement & HTMLElement
+        const cs = window.getComputedStyle(e)
+        for (const attr of ['fill', 'stroke', 'font-size', 'font-family', 'font-weight', 'text-anchor', 'stroke-width', 'opacity']) {
+          const v = cs.getPropertyValue(attr)
+          if (v && v !== 'rgba(0, 0, 0, 0)' && !v.includes('var(') && !v.includes('oklch')) {
+            e.setAttribute(attr, v)
+          }
+        }
+      })
+
+      document.body.removeChild(clone)
+      clone.style.cssText = ''
+
+      const h = parseInt(clone.getAttribute('height') || '400')
+      totalH += h + 20
+      clones.push(clone)
+    })
+
+    exportSvg.setAttribute('height', String(totalH))
+
     const bg = document.createElementNS(svgNS, 'rect')
-    bg.setAttribute('width', '1200')
-    bg.setAttribute('height', '1600')
-    bg.setAttribute('fill', 'white')
+    bg.setAttribute('width', '100%')
+    bg.setAttribute('height', '100%')
+    bg.setAttribute('fill', '#ffffff')
     exportSvg.appendChild(bg)
 
     let yOffset = 0
-    svgElements.forEach((svg) => {
-      const clone = svg.cloneNode(true) as SVGElement
+    clones.forEach((clone) => {
       const g = document.createElementNS(svgNS, 'g')
       g.setAttribute('transform', `translate(0, ${yOffset})`)
-      g.appendChild(clone)
+      while (clone.firstChild) g.appendChild(clone.firstChild)
       exportSvg.appendChild(g)
-      yOffset += parseInt(svg.getAttribute('height') || '400') + 20
+      yOffset += parseInt(clone.getAttribute('height') || '400') + 20
     })
 
     const serializer = new XMLSerializer()
-    const svgStr = serializer.serializeToString(exportSvg)
+    const svgStr = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(exportSvg)
     const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
     a.download = 'cluster_analysis.svg'
+    document.body.appendChild(a)
     a.click()
+    document.body.removeChild(a)
     URL.revokeObjectURL(url)
-  }, [])
-
-  const exportPNG = useCallback(async () => {
-    if (!chartRef.current) return
-    const ok = await exportElementAsPNG(chartRef.current, 'cluster_analysis_300dpi.png')
-    if (!ok) {
-      alert('PNG export failed. Please use "Save SVG" instead, or right-click individual charts to save as image.')
-    }
   }, [])
 
   if (data.length === 0) return null
@@ -165,15 +188,6 @@ export function ClusterCharts({ data, featureMode, silhouetteScore, quality, per
               <FileType size={13} />
               Save SVG
             </button>
-            <button
-              onClick={exportPNG}
-              className="flex items-center text-xs font-semibold rounded-md border border-primary/30 bg-primary/5 hover:bg-primary/10 text-primary transition-colors cursor-pointer"
-              style={{ padding: '6px 12px', gap: 5 }}
-              title="Export all charts as high-resolution PNG (300dpi, publication-ready)"
-            >
-              <Download size={13} />
-              Save PNG
-            </button>
           </div>
         </div>
 
@@ -209,10 +223,13 @@ export function ClusterCharts({ data, featureMode, silhouetteScore, quality, per
         {/* Charts grid */}
         <div ref={chartRef} style={{ padding: '16px 20px' }}>
           <div className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: 20 }}>
-            <BubbleChart data={filteredData} />
+            <ClusterOverviewBubbleChart data={filteredData} clusterMeta={clusterMeta} compact />
             <ClusterSizeChart data={filteredData} />
             <HeatmapChart data={filteredData} />
             <MFEDistributionChart data={filteredData} />
+            <div className="lg:col-start-2" style={{ marginTop: -18 }}>
+              <BubbleChart data={filteredData} />
+            </div>
             <DistanceMatrixChart data={filteredData} />
           </div>
         </div>
@@ -302,11 +319,11 @@ function BubbleChart({ data }: { data: SequenceCluster[] }) {
   const titleY = yAxisMetric === 'g4nn' ? 'G4NN Score' : yAxisMetric === 'g4hunter' ? 'G4Hunter Score' : yAxisMetric === 'cgcc' ? 'cGcC Score' : 'Stability (-MFE)'
 
   return (
-    <div>
+    <div className="chart-panel">
       <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
         <div className="flex items-center gap-3">
           <p className="text-sm font-semibold text-muted-foreground">
-            A. {hasEnrichment ? `Enrichment Fold vs ${titleY}` : `Read Abundance vs ${titleY}`}
+            E. {hasEnrichment ? `Enrichment Fold vs ${titleY}` : `Read Abundance vs ${titleY}`}
           </p>
           <select
             value={yAxisMetric}
@@ -318,6 +335,17 @@ function BubbleChart({ data }: { data: SequenceCluster[] }) {
             ))}
           </select>
         </div>
+        <button
+          onClick={(e) => {
+            const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement
+            downloadChartPanel(panel, 'E_bubble')
+          }}
+          className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+          title="Download Chart E as SVG"
+          style={{ padding: '2px 4px' }}
+        >
+          <Camera size={14} />
+        </button>
       </div>
       <p className="text-[10px] text-muted-foreground" style={{ marginBottom: 6 }}>
         Bubble size = cluster members; Color = MFE (blue = stable, red = unstable)
@@ -329,18 +357,20 @@ function BubbleChart({ data }: { data: SequenceCluster[] }) {
             <XAxis
               type="number"
               dataKey="x"
-              name={xName}
-              tick={{ fontSize: 12 }}
-              axisLine={{ strokeWidth: 1.5 }}
-              label={{ value: xLabel, position: 'bottom', offset: 16, style: { fontSize: 13, fontWeight: 600 } }}
+              name={xLabel}
+              tick={{ fontSize: 14, fill: '#1a1a1a' }}
+              axisLine={{ strokeWidth: 1.5, stroke: '#1a1a1a' }}
+              tickLine={{ stroke: '#1a1a1a' }}
+              label={{ value: xLabel, position: 'bottom', offset: 16, style: { fontSize: 13, fontWeight: 600, fill: '#1a1a1a' } }}
             />
             <YAxis
               type="number"
               dataKey="y"
               name={yLabel}
-              tick={{ fontSize: 12 }}
-              axisLine={{ strokeWidth: 1.5 }}
-              label={{ value: yLabel, angle: -90, position: 'insideLeft', offset: -10, style: { fontSize: 13, fontWeight: 600 } }}
+              tick={{ fontSize: 14, fill: '#1a1a1a' }}
+              axisLine={{ strokeWidth: 1.5, stroke: '#1a1a1a' }}
+              tickLine={{ stroke: '#1a1a1a' }}
+              label={{ value: yLabel, angle: -90, position: 'center', offset: -40, style: { fontSize: 13, fontWeight: 600, fill: '#1a1a1a' } }}
               domain={yDomain}
             />
             <ZAxis type="number" dataKey="z" range={[40, 400]} name="Members" />
@@ -382,37 +412,72 @@ function BubbleChart({ data }: { data: SequenceCluster[] }) {
    ═══════════════════════════════════════════════════════════════════ */
 
 function ClusterSizeChart({ data }: { data: SequenceCluster[] }) {
+  // G4 risk colors matching Evaluation tab
+  const G4_RISK_COLORS: Record<string, string> = {
+    High: 'oklch(0.55 0.20 15)',
+    Medium: 'oklch(0.65 0.18 85)',
+    Low: 'oklch(0.55 0.18 145)',
+  }
+
+  function g4RiskLevel(c: SequenceCluster): string {
+    const n = g4Pass(c)
+    if (n >= 2) return 'High'
+    if (n === 1) return 'Medium'
+    return 'Low'
+  }
+
   const chartData = useMemo(() => {
     return data.map((c, i) => ({
       rank: `#${i + 1}`,
       size: c.size,
-      isG4: g4Pass(c) >= 2,
+      risk: g4RiskLevel(c),
       fold: c.avgEnrichmentFold === Infinity ? 100 : (c.avgEnrichmentFold ?? 0),
     }))
   }, [data])
 
   return (
-    <div>
-      <p className="text-sm font-semibold text-muted-foreground" style={{ marginBottom: 8 }}>
-        B. Cluster Size Distribution
-      </p>
-      <p className="text-[10px] text-muted-foreground" style={{ marginBottom: 6 }}>
-        Green = G4 positive (≥2/3 thresholds passed)
-      </p>
+    <div className="chart-panel">
+      <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
+        <p className="text-sm font-semibold text-muted-foreground">
+          B. Cluster Size Distribution
+        </p>
+        <button
+          onClick={(e) => {
+            const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement
+            downloadChartPanel(panel, 'B_size')
+          }}
+          className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+          title="Download Chart B as SVG"
+          style={{ padding: '2px 4px' }}
+        >
+          <Camera size={14} />
+        </button>
+      </div>
+      <div className="flex items-center flex-wrap" style={{ gap: 12, marginBottom: 6 }}>
+        {(['High', 'Medium', 'Low'] as const).map((risk) => (
+          <span key={risk} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10 }}>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: G4_RISK_COLORS[risk], display: 'inline-block' }} />
+            <span className="text-muted-foreground">{risk} G4</span>
+          </span>
+        ))}
+        <span className="text-[10px] text-muted-foreground">· cGcC&gt;4.5 · G4H&gt;0.9 · G4NN&gt;0.5</span>
+      </div>
       <div style={{ width: '100%', height: 320 }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData} margin={{ top: 10, right: 10, bottom: 40, left: 20 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
             <XAxis
               dataKey="rank"
-              tick={{ fontSize: 11 }}
-              axisLine={{ strokeWidth: 1.5 }}
-              label={{ value: 'Cluster Rank', position: 'bottom', offset: 16, style: { fontSize: 13, fontWeight: 600 } }}
+              tick={{ fontSize: 14, fill: '#1a1a1a' }}
+              axisLine={{ strokeWidth: 1.5, stroke: '#1a1a1a' }}
+              tickLine={{ stroke: '#1a1a1a' }}
+              label={{ value: 'Cluster Rank', position: 'bottom', offset: 16, style: { fontSize: 13, fontWeight: 600, fill: '#1a1a1a' } }}
             />
             <YAxis
-              tick={{ fontSize: 12 }}
-              axisLine={{ strokeWidth: 1.5 }}
-              label={{ value: 'Member Count', angle: -90, position: 'insideLeft', offset: -5, style: { fontSize: 13, fontWeight: 600 } }}
+              tick={{ fontSize: 14, fill: '#1a1a1a' }}
+              axisLine={{ strokeWidth: 1.5, stroke: '#1a1a1a' }}
+              tickLine={{ stroke: '#1a1a1a' }}
+              label={{ value: 'Member Count', angle: -90, position: 'center', offset: -35, style: { fontSize: 13, fontWeight: 600, fill: '#1a1a1a' } }}
             />
             <Tooltip
               contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid var(--border)' }}
@@ -420,7 +485,7 @@ function ClusterSizeChart({ data }: { data: SequenceCluster[] }) {
             />
             <Bar dataKey="size" radius={[4, 4, 0, 0]} isAnimationActive={false}>
               {chartData.map((entry, idx) => (
-                <Cell key={idx} fill={entry.isG4 ? COLORS.g4pos : COLORS.g4neg} />
+                <Cell key={idx} fill={G4_RISK_COLORS[entry.risk] || COLORS.g4neg} />
               ))}
             </Bar>
           </BarChart>
@@ -471,10 +536,23 @@ function HeatmapChart({ data }: { data: SequenceCluster[] }) {
   const headerHeight = 55
 
   return (
-    <div>
-      <p className="text-sm font-semibold text-muted-foreground" style={{ marginBottom: 8 }}>
-        C. Multi-Score Heatmap
-      </p>
+    <div className="chart-panel">
+      <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
+        <p className="text-sm font-semibold text-muted-foreground">
+          C. Multi-Score Heatmap
+        </p>
+        <button
+          onClick={(e) => {
+            const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement
+            downloadChartPanel(panel, 'C_heatmap')
+          }}
+          className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+          title="Download Chart C as SVG"
+          style={{ padding: '2px 4px' }}
+        >
+          <Camera size={14} />
+        </button>
+      </div>
       <p className="text-[10px] text-muted-foreground" style={{ marginBottom: 6 }}>
         Intensity indicates relative score magnitude; darker = higher
       </p>
@@ -514,7 +592,7 @@ function HeatmapChart({ data }: { data: SequenceCluster[] }) {
           {/* Rows */}
           {topClusters.map((cluster, row) => (
             <g key={row}>
-              {/* Row label */}
+              {/* Row label — show both rank and cluster ID */}
               <text
                 x={labelWidth - 6}
                 y={headerHeight + row * cellSize + cellSize / 2 + 3}
@@ -626,27 +704,43 @@ function MFEDistributionChart({ data }: { data: SequenceCluster[] }) {
   }
 
   return (
-    <div>
-      <p className="text-sm font-semibold text-muted-foreground" style={{ marginBottom: 8 }}>
-        D. MFE Comparison: G4 Enabled vs Disabled
-      </p>
+    <div className="chart-panel">
+      <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
+        <p className="text-sm font-semibold text-muted-foreground">
+          D. MFE Comparison: G4 Enabled vs Disabled
+        </p>
+        <button
+          onClick={(e) => {
+            const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement
+            downloadChartPanel(panel, 'D_MFE')
+          }}
+          className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+          title="Download Chart D as SVG"
+          style={{ padding: '2px 4px' }}
+        >
+          <Camera size={14} />
+        </button>
+      </div>
       <p className="text-[10px] text-muted-foreground" style={{ marginBottom: 6 }}>
         ΔG comparison — more negative = more thermodynamically stable
       </p>
       <div style={{ width: '100%', height: 320 }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} margin={{ top: 10, right: 10, bottom: 40, left: 25 }}>
+          <BarChart data={chartData} margin={{ top: 30, right: 20, bottom: 50, left: 35 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
             <XAxis
               dataKey="rank"
-              tick={{ fontSize: 11 }}
-              axisLine={{ strokeWidth: 1.5 }}
-              label={{ value: 'Cluster Rank', position: 'bottom', offset: 16, style: { fontSize: 13, fontWeight: 600 } }}
+              // @ts-expect-error angle is supported by recharts but not in type defs
+              tick={{ fontSize: 12, angle: -30, textAnchor: 'end', fill: '#1a1a1a' }}
+              axisLine={{ strokeWidth: 1.5, stroke: '#1a1a1a' }}
+              tickLine={{ stroke: '#1a1a1a' }}
+              label={{ value: 'Cluster Rank', position: 'bottom', offset: 24, style: { fontSize: 13, fontWeight: 600, fill: '#1a1a1a' } }}
             />
             <YAxis
-              tick={{ fontSize: 12 }}
-              axisLine={{ strokeWidth: 1.5 }}
-              label={{ value: 'MFE (kcal/mol)', angle: -90, position: 'insideLeft', offset: -8, style: { fontSize: 13, fontWeight: 600 } }}
+              tick={{ fontSize: 14, fill: '#1a1a1a' }}
+              axisLine={{ strokeWidth: 1.5, stroke: '#1a1a1a' }}
+              tickLine={{ stroke: '#1a1a1a' }}
+              label={{ value: '-MFE (kcal/mol)', angle: -90, position: 'center', offset: -35, style: { fontSize: 13, fontWeight: 600, fill: '#1a1a1a' } }}
             />
             <Tooltip
               contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid var(--border)' }}
@@ -656,7 +750,9 @@ function MFEDistributionChart({ data }: { data: SequenceCluster[] }) {
               ]}
             />
             <Legend
-              wrapperStyle={{ fontSize: 12 }}
+              verticalAlign="top"
+              align="right"
+              wrapperStyle={{ fontSize: 12, paddingBottom: 8 }}
               formatter={(value) => (value === 'withG4' ? 'With G-Quadruplex' : 'Without G-Quadruplex')}
             />
             <Bar dataKey="withG4" fill={COLORS.mfeStable} radius={[3, 3, 0, 0]} isAnimationActive={false} />

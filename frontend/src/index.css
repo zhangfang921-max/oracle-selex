@@ -206,6 +206,66 @@
   --hero-foreground: oklch(0.99 0 0);
 }
 
+/* === ORACLE Classic theme (blue-purple, for oracle.oligocluster.com) === */
+.oracle-classic {
+  --background: oklch(0.97 0.01 270);
+  --foreground: oklch(0.15 0.02 260);
+
+  --card: oklch(1 0 0 / 0.7);
+  --card-foreground: oklch(0.15 0.02 260);
+
+  --popover: oklch(1 0 0 / 0.85);
+  --popover-foreground: oklch(0.15 0.02 260);
+
+  --primary: oklch(0.55 0.20 265);
+  --primary-foreground: oklch(0.99 0 0);
+
+  --secondary: oklch(0.92 0.02 270 / 0.6);
+  --secondary-foreground: oklch(0.25 0.06 260);
+
+  --muted: oklch(0.94 0.01 270 / 0.5);
+  --muted-foreground: oklch(0.45 0.02 260);
+
+  --accent: oklch(0.65 0.22 15);
+  --accent-foreground: oklch(0.99 0 0);
+
+  --destructive: oklch(0.60 0.24 25);
+
+  --border: oklch(0.80 0.01 270 / 0.4);
+  --input: oklch(0.92 0.01 270 / 0.5);
+  --ring: oklch(0.55 0.20 265 / 0.5);
+
+  --success: oklch(0.60 0.18 155);
+  --success-foreground: oklch(0.99 0 0);
+  --warning: oklch(0.72 0.17 65);
+  --warning-foreground: oklch(0.18 0 0);
+  --info: oklch(0.55 0.18 250);
+  --info-foreground: oklch(0.99 0 0);
+
+  --theme-red: oklch(0.60 0.24 25);
+  --theme-green: oklch(0.60 0.18 155);
+  --theme-gold: oklch(0.72 0.17 65);
+  --theme-blue: oklch(0.55 0.18 250);
+
+  --chart-1: oklch(0.55 0.22 265);
+  --chart-2: oklch(0.65 0.22 15);
+  --chart-3: oklch(0.60 0.18 155);
+  --chart-4: oklch(0.72 0.17 65);
+  --chart-5: oklch(0.60 0.20 310);
+
+  --sidebar: oklch(0.15 0.04 265 / 0.95);
+  --sidebar-foreground: oklch(0.94 0 0);
+  --sidebar-primary: oklch(0.65 0.18 265);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.25 0.06 265 / 0.8);
+  --sidebar-accent-foreground: oklch(0.94 0 0);
+  --sidebar-border: oklch(1 0 0 / 0.08);
+  --sidebar-ring: oklch(0.55 0.15 265);
+
+  --hero: oklch(0.25 0.10 265);
+  --hero-foreground: oklch(0.99 0 0);
+}
+
 .dark {
   /* === 阴影层级 (深色 Glassmorphism) === */
   --ds-shadow-sm: 0 2px 8px oklch(0 0 0 / 0.3);

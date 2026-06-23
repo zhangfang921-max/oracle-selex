@@ -64,7 +64,7 @@ export function EnrichmentChart({ data, topN = 10 }: EnrichmentChartProps) {
                 label={{
                   value: '% Read',
                   angle: -90,
-                  position: 'insideLeft',
+                  position: 'center',
                   style: { fontSize: 11 },
                 }}
               />

@@ -603,7 +603,8 @@ def compute_distance_matrix(sequences: list, cluster_ids: list) -> dict:
     from sklearn.metrics.pairwise import cosine_distances
 
     n = len(sequences)
-    unique_clusters = sorted(set(cluster_ids))
+    # Preserve input order (sorted by Z-score in frontend) — do NOT sort
+    unique_clusters = list(dict.fromkeys(cluster_ids))
     num_clusters = len(unique_clusters)
 
     if num_clusters < 2:
@@ -1128,6 +1129,26 @@ class AnalysisHandler(BaseHTTPRequestHandler):
                 self.wfile.write(json.dumps({'success': False, 'message': str(e)}).encode())
             return
 
+        # === Special case: /cluster-bubble receives clusters, not sequences ===
+        if self.path == '/cluster-bubble':
+            try:
+                data = json.loads(body)
+                result = self.handle_cluster_bubble(data)
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.end_headers()
+                self.wfile.write(json.dumps(result).encode())
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.end_headers()
+                self.wfile.write(json.dumps({'success': False, 'message': str(e)}).encode())
+            return
+
         if handler:
             try:
                 data = json.loads(body)
@@ -1402,6 +1423,37 @@ class AnalysisHandler(BaseHTTPRequestHandler):
                 'featureMode': feature_mode,
             },
         }
+
+    def handle_cluster_bubble(self, data):
+        """Generate bubble chart data from cluster metadata.
+        Receives: { clusters: [{id, size, avgMaxPercentRead, g4Risk, g4Motifs}, ...] }
+        Returns: { success, data: [{cluster_id, size, enrichment, g4_risk, label}, ...] }"""
+        clusters = data.get('clusters', [])
+        bubbles = []
+        for c in clusters:
+            size = c.get('size', 0)
+            g4_risk = c.get('g4Risk', 'Low')
+            enrichment = c.get('avgMaxPercentRead', 0)
+
+            # Build label: "Cluster N (S members, G4 risk, MOTIF motif)"
+            cid = c.get('id', '?')
+            label = f"Cluster {cid} ({size} members, {g4_risk} G4"
+            motifs = c.get('g4Motifs', [])
+            if motifs and len(motifs) > 0:
+                m = motifs[0]
+                motif_str = m.get('motif', '') if isinstance(m, dict) else str(m)
+                if motif_str:
+                    label += f", {motif_str} motif"
+            label += ')'
+
+            bubbles.append({
+                'cluster_id': cid,
+                'size': size,
+                'enrichment': enrichment,
+                'g4_risk': g4_risk,
+                'label': label,
+            })
+        return {'success': True, 'data': bubbles}
 
     def handle_enrich_analyze(self, data):
         """

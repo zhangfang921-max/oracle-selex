@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -516,6 +516,42 @@ export default function AnalysisPage() {
     }
   }, [analysisId, analysis, exportMutation, getSequenceEntries, clusterData])
 
+  // ── Z-score sorted data for Evaluation tab (consistent with Cluster Details) ──
+  const evaluationData = useMemo(() => {
+    const scores = clusterMeta?.abundance?.enrichment_scores
+    if (!scores || scores.length === 0) return clusterData
+    // Sort by Z-score descending, remap cluster IDs to rank
+    return [...clusterData]
+      .sort((a, b) => {
+        const za = scores[a.id - 1] ?? -Infinity
+        const zb = scores[b.id - 1] ?? -Infinity
+        return zb - za
+      })
+      .map((cluster, idx) => ({
+        ...cluster,
+        id: idx + 1,  // Z-score rank becomes the new ID
+        members: cluster.members.map(m => ({ ...m })),
+      }))
+  }, [clusterData, clusterMeta])
+
+  // ── Remapped permutation data (indexed by Z-score rank, not original cluster ID) ──
+  const evaluationPermutation = useMemo(() => {
+    const perm = clusterMeta?.permutation
+    const scores = clusterMeta?.abundance?.enrichment_scores
+    if (!perm || !scores || scores.length === 0) return perm
+    // Build Z-score order mapping: original-id-1 → new-rank
+    const order = clusterData
+      .map((c, i) => ({ id: c.id, score: scores[c.id - 1] ?? -Infinity }))
+      .sort((a, b) => b.score - a.score)
+      .map(x => x.id - 1)  // 0-based original indices
+    return {
+      p_values: order.map(i => perm.p_values[i] ?? 0),
+      significant: order.map(i => perm.significant[i] ?? false),
+      cluster_sizes: order.map(i => perm.cluster_sizes[i] ?? 0),
+      threshold: perm.threshold,
+    }
+  }, [clusterData, clusterMeta])
+
   // Workflow steps (simplified to 2)
   const workflowSteps: WorkflowStep[] = [
     {
@@ -571,7 +607,7 @@ export default function AnalysisPage() {
             </button>
             <div>
               <div className="flex items-center" style={{ gap: 'var(--spacing-xs)' }}>
-                <span className="text-xs font-semibold text-primary tracking-widest uppercase">ORACLE<span className="ml-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span></span>
+                <span className="text-xs font-semibold text-primary tracking-widest uppercase">ORACLE{import.meta.env.VITE_SHOW_STRUCTURE_PROFILE !== 'false' && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>}</span>
                 <span className="text-xs text-muted-foreground">/</span>
                 <h1 className="font-bold" style={{ fontSize: 'var(--font-size-headline)', fontFamily: 'var(--font-family-heading)' }}>
                   {analysis.name}
@@ -1047,31 +1083,31 @@ export default function AnalysisPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                 {/* Cluster Quality Evaluation: silhouette, permutation, dim-reduction */}
                 <ClusterEvaluationContent
-                  data={clusterData}
+                  data={evaluationData}
                   featureMode={clusterMeta?.featureMode}
                   silhouetteScore={clusterMeta?.silhouetteScore ?? -1}
                   quality={clusterMeta?.quality ?? 'n/a'}
-                  permutation={clusterMeta?.permutation}
+                  permutation={evaluationPermutation}
                   maxVisibleClusters={maxVisibleClusters}
                   onMaxVisibleClustersChange={setEvalMaxClusters}
                 />
 
                 {/* Approach A: Structure-Profile UMAP + Quality Overlay */}
                 <ClusterEvaluationFigure
-                  data={clusterData}
+                  data={evaluationData}
                   silhouetteScore={clusterMeta?.silhouetteScore ?? -1}
                   quality={clusterMeta?.quality ?? 'n/a'}
-                  permutation={clusterMeta?.permutation}
+                  permutation={evaluationPermutation}
                   featureMode={clusterMeta?.featureMode}
                   maxVisibleClusters={maxVisibleClusters}
                 />
 
                 {/* Approach B: Network Graph */}
                 <ClusterNetworkGraph
-                  data={clusterData}
+                  data={evaluationData}
                   silhouetteScore={clusterMeta?.silhouetteScore ?? -1}
                   quality={clusterMeta?.quality ?? 'n/a'}
-                  permutation={clusterMeta?.permutation}
+                  permutation={evaluationPermutation}
                   featureMode={clusterMeta?.featureMode}
                   maxVisibleClusters={maxVisibleClusters}
                 />

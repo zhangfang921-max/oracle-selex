@@ -11,6 +11,9 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  define: {
+    __ORACLE_CLASSIC__: process.env.VITE_SHOW_STRUCTURE_PROFILE === 'false' ? '"true"' : '""',
+  },
   server: {
     host: '::',
     port: 5173,
@@ -22,7 +25,7 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
         ws: true,
-        timeout: 600000,  // 10 min for large file uploads
+        timeout: 600000,
       },
     },
   },

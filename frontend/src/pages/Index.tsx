@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Dna, Upload, Layers, Search, FlaskConical, FileSpreadsheet, Trash2, TrendingUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -7,9 +7,16 @@ import { FadeIn, Stagger, HoverLift } from '@/components/MotionPrimitives'
 import { useAnalyses, useCreateAnalysis, useDeleteAnalysis } from '@/hooks/use-analysis'
 import { toast } from 'sonner'
 
+declare const __ORACLE_CLASSIC__: string | undefined
+const IS_ORACLE_CLASSIC = __ORACLE_CLASSIC__ === 'true'
+
 export default function Index() {
   const navigate = useNavigate()
   const [name, setName] = useState('')
+
+  useEffect(() => {
+    document.title = IS_ORACLE_CLASSIC ? 'ORACLE — SELEX NGS Analysis' : 'ORACLE Plus — SELEX Analysis'
+  }, [])
   const { data: analyses, isLoading } = useAnalyses()
   const createAnalysis = useCreateAnalysis()
   const deleteAnalysis = useDeleteAnalysis()
@@ -55,7 +62,9 @@ export default function Index() {
         <div
           className="absolute inset-0"
           style={{
-            background: 'radial-gradient(ellipse at 30% 20%, oklch(0.55 0.22 145 / 0.30) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.55 0.18 75 / 0.15) 0%, transparent 50%)',
+            background: IS_ORACLE_CLASSIC
+              ? 'radial-gradient(ellipse at 30% 20%, oklch(0.55 0.20 265 / 0.25) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.55 0.18 250 / 0.12) 0%, transparent 50%)'
+              : 'radial-gradient(ellipse at 30% 20%, oklch(0.55 0.22 145 / 0.30) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.55 0.18 75 / 0.15) 0%, transparent 50%)',
           }}
         />
 
@@ -71,10 +80,12 @@ export default function Index() {
                 >
                   ORACLE
                 </span>
+                {!IS_ORACLE_CLASSIC && (
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>Plus</span>
+                )}
               </div>
               <span className="opacity-50" style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.05em' }}>
-                Structure Profile · G4 Screening · ViennaRNA
+                {IS_ORACLE_CLASSIC ? 'K-mer Sequence Clustering · G4 Screening · ViennaRNA' : 'Structure Profile · G4 Screening · ViennaRNA'}
               </span>
             </div>
 
@@ -100,7 +111,7 @@ export default function Index() {
               className="opacity-60 max-w-2xl"
               style={{ fontSize: 'var(--font-size-body)', lineHeight: '1.6', marginBottom: 'var(--spacing-xl)' }}
             >
-              Automated SELEX NGS data analysis with sequence clustering, motif discovery, G-quadruplex formation screening, RNA secondary structure prediction, and Structure Profile significance testing.
+              Automated SELEX NGS data analysis with {IS_ORACLE_CLASSIC ? 'k-mer sequence clustering, motif discovery, G-quadruplex formation screening, and RNA secondary structure prediction.' : 'sequence clustering, motif discovery, G-quadruplex formation screening, RNA secondary structure prediction, and Structure Profile significance testing.'}
             </p>
           </FadeIn>
 
@@ -128,6 +139,7 @@ export default function Index() {
                 <Upload className="w-5 h-5 mr-2" />
                 {createAnalysis.isPending ? 'Creating...' : 'New Analysis'}
               </Button>
+              {!IS_ORACLE_CLASSIC && (
               <Button
                 onClick={() => navigate('/enrich')}
                 className="bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer font-semibold"
@@ -137,6 +149,7 @@ export default function Index() {
                 <TrendingUp className="w-5 h-5 mr-2" />
                 Cross-Round Enrichment
               </Button>
+              )}
             </div>
           </FadeIn>
         </div>
@@ -238,52 +251,48 @@ export default function Index() {
         {isLoading ? (
           <div className="text-muted-foreground text-sm">Loading...</div>
         ) : !analyses || analyses.length === 0 ? (
-          <FadeIn>
-            <div
-              className="border border-dashed border-border rounded-lg text-center text-muted-foreground"
-              style={{ padding: 'var(--spacing-2xl)' }}
-            >
-              No analyses yet. Create one above to get started.
-            </div>
-          </FadeIn>
+          <div
+            className="border border-dashed border-border rounded-lg text-center text-muted-foreground"
+            style={{ padding: 'var(--spacing-2xl)' }}
+          >
+            No analyses yet. Create one above to get started.
+          </div>
         ) : (
-          <Stagger stagger={0.05} className="flex flex-col" style={{ gap: 'var(--spacing-sm)' }}>
+          <div className="flex flex-col" style={{ gap: 'var(--spacing-sm)' }}>
             {analyses.map((a) => (
-              <HoverLift key={a.id}>
-                <div
-                  className="bg-card border border-border rounded-lg shadow-sm flex items-center cursor-pointer hover:border-primary/30 transition-colors"
-                  style={{ padding: 'var(--spacing-md) var(--spacing-lg)' }}
-                  onClick={() => {
-                    if (a.rounds.length === 0) {
-                      navigate(`/upload/${a.id}`)
-                    } else {
-                      navigate(`/analysis/${a.id}`)
-                    }
-                  }}
-                >
-                  <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold truncate" style={{ fontSize: 'var(--font-size-body)' }}>{a.name}</h3>
-                    <div className="flex flex-wrap text-muted-foreground" style={{ fontSize: 'var(--font-size-small)', gap: 'var(--spacing-sm)', marginTop: '4px' }}>
-                      <span>{a.rounds.length} round{a.rounds.length !== 1 ? 's' : ''}</span>
-                      <span>{new Date(a.createdAt).toLocaleDateString()}</span>
-                      {a.rounds.length > 0 && (
-                        <span>
-                          {a.rounds.reduce((s, r) => s + (Number(r.totalReads) || 0), 0).toLocaleString()} total reads
-                        </span>
-                      )}
-                    </div>
+              <div key={a.id}
+                className="bg-card border border-border rounded-lg shadow-sm flex items-center cursor-pointer hover:border-primary/30 transition-colors"
+                style={{ padding: 'var(--spacing-md) var(--spacing-lg)' }}
+                onClick={() => {
+                  if (a.rounds.length === 0) {
+                    navigate(`/upload/${a.id}`)
+                  } else {
+                    navigate(`/analysis/${a.id}`)
+                  }
+                }}
+              >
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-semibold truncate" style={{ fontSize: 'var(--font-size-body)' }}>{a.name}</h3>
+                  <div className="flex flex-wrap text-muted-foreground" style={{ fontSize: 'var(--font-size-small)', gap: 'var(--spacing-sm)', marginTop: '4px' }}>
+                    <span>{a.rounds.length} round{a.rounds.length !== 1 ? 's' : ''}</span>
+                    <span>{new Date(a.createdAt).toLocaleDateString()}</span>
+                    {a.rounds.length > 0 && (
+                      <span>
+                        {a.rounds.reduce((s, r) => s + (Number(r.totalReads) || 0), 0).toLocaleString()} total reads
+                      </span>
+                    )}
                   </div>
-                  <button
-                    onClick={(e) => handleDelete(a.id, e)}
-                    className="text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
-                    style={{ padding: 'var(--spacing-xs)' }}
-                  >
-                    <Trash2 className="w-5 h-5" />
-                  </button>
                 </div>
-              </HoverLift>
+                <button
+                  onClick={(e) => handleDelete(a.id, e)}
+                  className="text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+                  style={{ padding: 'var(--spacing-xs)' }}
+                >
+                  <Trash2 className="w-5 h-5" />
+                </button>
+              </div>
             ))}
-          </Stagger>
+          </div>
         )}
       </section>
 
@@ -292,8 +301,8 @@ export default function Index() {
         className="text-center text-xs text-muted-foreground border-t border-border"
         style={{ padding: 'var(--spacing-lg) var(--spacing-xl)' }}
       >
-        ORACLE<span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span> &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
-        &middot; Structure Profile · G4 Screening · Powered by ViennaRNA
+        ORACLE{!IS_ORACLE_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
+        &middot; {IS_ORACLE_CLASSIC ? 'K-mer Clustering · G4 Screening · Powered by ViennaRNA' : 'Structure Profile · G4 Screening · Powered by ViennaRNA'}
       </footer>
     </div>
   )

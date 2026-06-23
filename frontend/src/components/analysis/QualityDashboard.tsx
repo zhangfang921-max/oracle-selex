@@ -182,7 +182,7 @@ function SilhouetteBarPanel({ clusterIds, clusterSizes, avgScores, globalAvg }: 
             return (
               <g key={`bar-${cid}`}>
                 <rect x={x0} y={y} width={Math.max(1, x1 - x0)} height={barH} rx={3} fill={color} fillOpacity={0.7} />
-                <text x={x0 - 4} y={y + barH / 2 + 4} textAnchor="end" style={{ fontSize: 10, fill: 'var(--muted-foreground)' }}>
+                <text x={x0 - 4} y={y + barH / 2 + 4} textAnchor="end" style={{ fontSize: 10, fill: '#1a1a1a' }}>
                   #{cid}
                 </text>
                 <text x={Math.max(x0, x1) + 6} y={y + barH / 2 + 4} style={{ fontSize: 10, fill: 'var(--foreground)', fontWeight: 600 }}>
@@ -196,7 +196,7 @@ function SilhouetteBarPanel({ clusterIds, clusterSizes, avgScores, globalAvg }: 
           })}
           {/* x axis */}
           {[xMin, 0, 0.25, 0.5, 0.75, 1.0].filter(v => v >= xMin && v <= xMax).map(v => (
-            <text key={`ax-${v}`} x={xScale(v)} y={mt + ph + 15} textAnchor="middle" style={{ fontSize: 10, fill: 'var(--muted-foreground)' }}>
+            <text key={`ax-${v}`} x={xScale(v)} y={mt + ph + 15} textAnchor="middle" style={{ fontSize: 10, fill: '#1a1a1a' }}>
               {v.toFixed(v % 1 === 0 ? 0 : 2)}
             </text>
           ))}
@@ -268,10 +268,10 @@ function PermNullBoxPanel({ permutation }: { permutation: PermutationData }) {
                   {formatPValueShort(pv, permutation.nPermutations || 1000)}
                 </text>
                 {/* cluster label */}
-                <text x={cx} y={mt + ph + 16} textAnchor="middle" style={{ fontSize: 11, fontWeight: 600, fill: 'var(--muted-foreground)' }}>
+                <text x={cx} y={mt + ph + 16} textAnchor="middle" style={{ fontSize: 11, fontWeight: 600, fill: '#1a1a1a' }}>
                   #{cid}
                 </text>
-                <text x={cx} y={mt + ph + 29} textAnchor="middle" style={{ fontSize: 9, fill: 'var(--muted-foreground)', opacity: 0.7 }}>
+                <text x={cx} y={mt + ph + 29} textAnchor="middle" style={{ fontSize: 9, fill: '#1a1a1a', opacity: 0.7 }}>
                   ({permutation.cluster_sizes[i]})
                 </text>
               </g>
@@ -280,9 +280,9 @@ function PermNullBoxPanel({ permutation }: { permutation: PermutationData }) {
           {/* legend */}
           <g transform={`translate(${ml}, ${mt + ph + 4})`}>
             <line x1={0} y1={0} x2={20} y2={0} stroke="oklch(0.65 0.22 25)" strokeWidth={2} />
-            <text x={24} y={4} style={{ fontSize: 9, fill: 'var(--muted-foreground)' }}>observed compactness</text>
+            <text x={24} y={4} style={{ fontSize: 9, fill: '#1a1a1a' }}>observed compactness</text>
             <rect x={120} y={-3} width={14} height={6} fill="oklch(0.55 0.18 260)" fillOpacity={0.3} stroke="oklch(0.55 0.18 260)" strokeWidth={0.5} rx={1} />
-            <text x={138} y={4} style={{ fontSize: 9, fill: 'var(--muted-foreground)' }}>null distribution (median ± IQR)</text>
+            <text x={138} y={4} style={{ fontSize: 9, fill: '#1a1a1a' }}>null distribution (median ± IQR)</text>
           </g>
         </svg>
       </div>
@@ -374,11 +374,11 @@ export function QualityDashboard({ silhouetteScore, quality, permutation, data, 
                 <ScatterChart margin={{ top: 20, right: 50, bottom: 40, left: 40 }}>
                   <CartesianGrid strokeDasharray="2 4" stroke="var(--border)" opacity={0.4} />
                   <XAxis type="number" dataKey="silhouette" domain={[-0.1, 1]}
-                    tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+                    tick={{ fontSize: 12, fill: '#1a1a1a' }}
                     label={{ value: 'Per-cluster Silhouette Score', position: 'bottom', offset: 16, style: { fontSize: 13, fontWeight: 600, fill: 'var(--foreground)' } }} />
                   <YAxis type="number" dataKey="negLogP"
-                    tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
-                    label={{ value: '-log₁₀(p-value)', angle: -90, position: 'insideLeft', offset: -20, style: { fontSize: 13, fontWeight: 600, fill: 'var(--foreground)' } }} />
+                    tick={{ fontSize: 12, fill: '#1a1a1a' }}
+                    label={{ value: '-log₁₀(p-value)', angle: -90, position: 'center', offset: -55, style: { fontSize: 13, fontWeight: 600, fill: 'var(--foreground)' } }} />
                   <ZAxis type="number" dataKey="size" range={[60, 500]} name="Members" />
                   <ReferenceLine x={0.5} stroke="oklch(0.65 0.18 155 / 0.4)" strokeDasharray="4 4"
                     label={{ value: 'strong', position: 'top', style: { fontSize: 10, fill: 'oklch(0.65 0.18 155)' } }} />
@@ -386,7 +386,7 @@ export function QualityDashboard({ silhouetteScore, quality, permutation, data, 
                     label={{ value: 'moderate', position: 'top', style: { fontSize: 10, fill: 'oklch(0.55 0.18 260)' } }} />
                   <ReferenceLine y={-Math.log10(permutation?.threshold || 0.05)}
                     stroke="oklch(0.68 0.20 75)" strokeDasharray="4 4"
-                    label={{ value: `p=${permutation?.threshold || 0.05}`, position: 'right', style: { fontSize: 11, fill: 'var(--muted-foreground)' } }} />
+                    label={{ value: `p=${permutation?.threshold || 0.05}`, position: 'right', style: { fontSize: 11, fill: '#1a1a1a' } }} />
                   <Tooltip content={({ payload }) => {
                     if (!payload || payload.length === 0) return null
                     const d: ScatterPoint = payload[0]?.payload

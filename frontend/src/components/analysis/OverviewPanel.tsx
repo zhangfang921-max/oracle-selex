@@ -45,10 +45,12 @@ function StatCard({
       <p className="font-medium" style={{ fontSize: 'var(--font-size-label)', color: 'var(--foreground)', marginTop: 4 }}>
         {label}
       </p>
-      {subValue && (
+      {subValue !== undefined ? (
         <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)', marginTop: 4 }}>
           {subValue}
         </p>
+      ) : (
+        <div style={{ height: '1.2em', marginTop: 4 }} />
       )}
     </div>
   )

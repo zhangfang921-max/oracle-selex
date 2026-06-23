@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react'
-import { Download, Loader2, GitBranch, Activity, FlaskConical, Settings2 } from 'lucide-react'
-import { exportElementAsPNG } from '@/lib/export-png'
+import { Loader2, GitBranch, Activity, FlaskConical, Settings2, Camera } from 'lucide-react'
+import { downloadChartPanel } from '@/lib/svg-export'
 import { getClusterColor } from '@/lib/cluster-colors'
 import type { SequenceCluster } from '@/types/analysis'
 
@@ -228,11 +228,6 @@ export function ClusterNetworkGraph({
     fetchNetwork(simThreshold, maxEdges)
   }, [fetchNetwork, simThreshold, maxEdges])
 
-  const exportPNG = useCallback(async () => {
-    if (!svgRef.current) return
-    await exportElementAsPNG(svgRef.current, 'cluster_network_graph.png')
-  }, [])
-
   // Re-fetch when cluster count slider changes
   useEffect(() => {
     setNetwork(null)
@@ -254,9 +249,9 @@ export function ClusterNetworkGraph({
     const minC = Math.min(...counts, 1)
     const m = new Map<number, number>()
     network.nodes.forEach(n => {
-      // Log scale for radius: min 3, max 14
-      const frac = Math.log(n.count / minC + 1) / Math.log(maxC / minC + 2)
-      m.set(n.id, 3 + frac * 11)
+      // Sqrt scale for more dramatic radius difference: min 3, max 24
+      const frac = Math.sqrt(n.count / maxC)
+      m.set(n.id, 3 + frac * 21)
     })
     return m
   }, [network])
@@ -296,10 +291,10 @@ export function ClusterNetworkGraph({
                 style={{ padding: '5px 10px', gap: 4 }}>
                 <Settings2 size={12} /> Settings
               </button>
-              <button onClick={exportPNG}
+              <button onClick={() => { if (svgRef.current) downloadChartPanel(svgRef.current, 'network_graph.svg') }}
                 className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
-                style={{ padding: '5px 10px', gap: 4 }}>
-                <Download size={12} /> PNG
+                style={{ padding: '5px 10px', gap: 4 }} title="Export network graph as vector SVG">
+                <Camera size={12} /> SVG
               </button>
               <button onClick={() => setZoom(z => Math.max(0.3, z - 0.15))}
                 className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
@@ -442,7 +437,7 @@ export function ClusterNetworkGraph({
             <div className="rounded-lg border border-border overflow-auto bg-background"
               style={{ maxHeight: zoom > 1 ? 700 * zoom : 700 }}>
               <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top left', width: svgW, height: svgH }}>
-              <svg width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} style={{ display: 'block' }}>
+              <svg className="recharts-surface" width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} style={{ display: 'block' }}>
                 {/* Background */}
                 <rect width={svgW} height={svgH} fill="var(--background)" />
 
@@ -520,7 +515,7 @@ export function ClusterNetworkGraph({
                       {r > 8 && (
                         <text x={pos.x} y={pos.y + r + 9} textAnchor="middle"
                           style={{ fontSize: Math.max(7, r * 0.6), fill: 'var(--muted-foreground)', fontWeight: 600 }}>
-                          C#{node.clusterId}
+                          #{node.clusterId}
                         </text>
                       )}
                       <title>{`Cluster #${node.clusterId} | ${node.count} reads\n${node.sequence}`}</title>

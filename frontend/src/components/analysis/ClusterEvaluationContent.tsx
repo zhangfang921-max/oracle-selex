@@ -3,7 +3,7 @@ import {
   Download,
   Image,
 } from 'lucide-react'
-import { exportElementAsPNG } from '@/lib/export-png'
+import { downloadChartPanel } from '@/lib/svg-export'
 import { TSNEChart } from './TSNEChart'
 import { PCAChart } from './PCAChart'
 import { UMAPChart } from './UMAPChart'
@@ -65,13 +65,13 @@ export function ClusterEvaluationContent({
           <button
             onClick={() => {
               const el = document.getElementById('cluster-eval-content')
-              if (el) exportElementAsPNG(el, 'cluster_evaluation.png')
+              if (el) downloadChartPanel(el, 'cluster_evaluation.svg')
             }}
             className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
             style={{ padding: '5px 10px', gap: 4 }}
           >
             <Download size={12} />
-            PNG (300dpi)
+            SVG
           </button>
         </div>
       </div>
