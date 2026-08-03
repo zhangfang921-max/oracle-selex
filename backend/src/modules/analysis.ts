@@ -624,7 +624,7 @@ analysisRouter.post('/profile_cluster', async (req: Request, res: Response) => {
 
 // Network graph for Cytoscape-style cluster visualization (Approach B)
 analysisRouter.post('/network_graph', async (req: Request, res: Response) => {
-  const { sequences, clusterIds, readCounts, dotBrackets, similarityThreshold, maxEdgesPerNode, maxNodes, featureMode } = req.body
+  const { sequences, clusterIds, readCounts, dotBrackets, similarityThreshold, maxEdgesPerNode, maxNodes, maxPerCluster, layoutMode, featureMode } = req.body
 
   if (!sequences || !Array.isArray(sequences) || sequences.length < 3) {
     res.status(400).json({ success: false, message: 'At least 3 sequences required' })
@@ -645,6 +645,8 @@ analysisRouter.post('/network_graph', async (req: Request, res: Response) => {
         similarityThreshold: similarityThreshold || 0.7,
         maxEdgesPerNode: maxEdgesPerNode || 8,
         maxNodes: maxNodes || 2000,
+        ...(maxPerCluster ? { maxPerCluster } : {}),
+        ...(layoutMode ? { layoutMode } : {}),
         ...(featureMode ? { featureMode } : {}),
       }),
       signal: controller.signal,

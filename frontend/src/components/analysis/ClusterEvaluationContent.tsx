@@ -24,6 +24,7 @@ interface ClusterEvaluationContentProps {
   silhouetteScore: number
   quality: string
   permutation?: PermutationData
+  algorithmResults?: { method: string; K: number; silhouette: number }[]
   maxVisibleClusters: number
   onMaxVisibleClustersChange: (v: number) => void
 }

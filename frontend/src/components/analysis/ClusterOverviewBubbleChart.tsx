@@ -11,7 +11,7 @@ import {
   CartesianGrid,
   Label,
 } from 'recharts'
-import { Camera } from 'lucide-react'
+import { Camera, FileSpreadsheet } from 'lucide-react'
 import { downloadChartPanel } from '@/lib/svg-export'
 import type { SequenceCluster } from '@/types/analysis'
 
@@ -97,7 +97,7 @@ export function ClusterOverviewBubbleChart({ data, clusterMeta, compact }: Clust
           (cGcC &gt; 4.5 · G4H &gt; 0.9 · G4NN &gt; 0.5)
         </span>
       </div>
-      <ResponsiveContainer width="100%" height={compact ? 320 : 480}>
+      <div style={{ width: '100%', aspectRatio: '3/2' }}><ResponsiveContainer width="100%" height="100%">
         <ScatterChart margin={{ top: 20, right: 30, bottom: 55, left: 65 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.5 0 0 / 0.08)" />
           <XAxis type="number" dataKey="x" name="Cluster Size" domain={[0, 'auto']} tick={{ fontSize: 13, fill: AXIS_BLACK }} stroke={AXIS_BLACK} tickLine={{ stroke: AXIS_BLACK }}>
@@ -143,6 +143,7 @@ export function ClusterOverviewBubbleChart({ data, clusterMeta, compact }: Clust
           />
         </ScatterChart>
       </ResponsiveContainer>
+    </div>
     </>
   )
 
@@ -151,11 +152,16 @@ export function ClusterOverviewBubbleChart({ data, clusterMeta, compact }: Clust
       <div ref={panelRef} className="chart-panel">
         <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
           <p className="text-sm font-semibold text-muted-foreground">A. Cluster Overview</p>
-          <button onClick={(e) => { const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement; downloadChartPanel(panel, 'A_cluster_overview') }} className="text-muted-foreground hover:text-primary transition-colors cursor-pointer" title="Download Chart A as SVG" style={{ padding: '2px 4px' }}>
-            <Camera size={14} />
-          </button>
+          <div className="flex items-center" style={{ gap: 4 }}>
+            <button onClick={(e) => { const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement; downloadChartPanel(panel, 'A_cluster_overview') }} className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Save as SVG" style={{ padding: '4px 8px' }}>
+              <Camera size={13} />
+            </button>
+            <button className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Download CSV" style={{ padding: '4px 8px' }}>
+              <FileSpreadsheet size={13} />
+            </button>
+          </div>
         </div>
-        <div style={{ padding: '8px 0' }}>{chartContent}</div>
+        <div style={{ padding: '8px 20px 12px' }}>{chartContent}</div>
       </div>
     )
   }

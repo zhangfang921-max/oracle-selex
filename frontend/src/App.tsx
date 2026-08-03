@@ -8,6 +8,7 @@ import Index from "./pages/Index";
 import UploadPage from "./pages/UploadPage";
 import AnalysisPage from "./pages/AnalysisPage";
 import EnrichPage from "./pages/EnrichPage";
+import DocsPage from "./pages/DocsPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient({
@@ -36,6 +37,7 @@ function App() {
             <Route path="/upload/:analysisId" data-genie-title="Upload" data-genie-key="Upload" element={<PageTransition transition="slide-up"><UploadPage /></PageTransition>} />
             <Route path="/analysis/:analysisId" data-genie-title="Analysis" data-genie-key="Analysis" element={<PageTransition transition="fade"><AnalysisPage /></PageTransition>} />
             <Route path="/enrich" data-genie-title="Enrichment" data-genie-key="Enrichment" element={<PageTransition transition="slide-up"><EnrichPage /></PageTransition>} />
+            <Route path="/docs" data-genie-title="Documentation" data-genie-key="Documentation" element={<PageTransition transition="slide-up"><DocsPage /></PageTransition>} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" data-genie-key="NotFound" data-genie-title="Not Found" element={<PageTransition transition="fade"><NotFound /></PageTransition>} />
           </AnimatedRoutes>

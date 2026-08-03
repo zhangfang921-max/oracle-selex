@@ -63,7 +63,7 @@ export function flattenSVG(svgElement: SVGSVGElement): void {
 /**
  * Download a single chart panel as colored SVG.
  */
-export function downloadChartPanel(containerEl: HTMLElement | null, name: string): void {
+export function downloadChartPanel(containerEl: HTMLElement | null, name: string, opts?: { transparent?: boolean }): void {
   if (!containerEl) return
   const svg = containerEl.querySelector('svg.recharts-surface, svg[class*="recharts"]') as SVGSVGElement | null
   if (!svg) return
@@ -81,11 +81,13 @@ export function downloadChartPanel(containerEl: HTMLElement | null, name: string
   out.setAttribute('height', String(h))
   out.setAttribute('viewBox', `0 0 ${w} ${h}`)
 
-  const bg = document.createElementNS(svgNS, 'rect')
-  bg.setAttribute('width', '100%')
-  bg.setAttribute('height', '100%')
-  bg.setAttribute('fill', '#ffffff')
-  out.appendChild(bg)
+  if (!opts?.transparent) {
+    const bg = document.createElementNS(svgNS, 'rect')
+    bg.setAttribute('width', '100%')
+    bg.setAttribute('height', '100%')
+    bg.setAttribute('fill', '#ffffff')
+    out.appendChild(bg)
+  }
 
   while (clone.firstChild) out.appendChild(clone.firstChild)
 

@@ -154,6 +154,12 @@ interface ClusterPanelProps {
   onRunCluster?: () => void
   onGoToEnrichment?: () => void
   clusterMeta?: ClusterMeta | null
+  permutation?: {
+    p_values: number[]
+    significant: boolean[]
+    cluster_sizes: number[]
+    threshold: number
+  }
 }
 
 /** Count how many G4RNA Screener scores pass their thresholds */

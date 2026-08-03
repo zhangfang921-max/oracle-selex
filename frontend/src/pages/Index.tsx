@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Dna, Upload, Layers, Search, FlaskConical, FileSpreadsheet, Trash2, TrendingUp } from 'lucide-react'
+import { useNavigate, Link } from 'react-router-dom'
+import { Dna, Upload, Layers, Search, FlaskConical, FileSpreadsheet, Trash2, TrendingUp, BookOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FadeIn, Stagger, HoverLift } from '@/components/MotionPrimitives'
@@ -87,6 +87,10 @@ export default function Index() {
               <span className="opacity-50" style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.05em' }}>
                 {IS_ORACLE_CLASSIC ? 'K-mer Sequence Clustering · G4 Screening · ViennaRNA' : 'Structure Profile · G4 Screening · ViennaRNA'}
               </span>
+              <Link to="/docs" className="flex items-center gap-1 text-xs opacity-60 hover:opacity-100 transition-opacity" style={{ fontSize: 'var(--font-size-small)' }}>
+                <BookOpen size={14} />
+                Docs
+              </Link>
             </div>
 
             <p

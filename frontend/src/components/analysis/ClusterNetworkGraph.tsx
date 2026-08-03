@@ -291,7 +291,7 @@ export function ClusterNetworkGraph({
                 style={{ padding: '5px 10px', gap: 4 }}>
                 <Settings2 size={12} /> Settings
               </button>
-              <button onClick={() => { if (svgRef.current) downloadChartPanel(svgRef.current, 'network_graph.svg') }}
+              <button onClick={() => { if (svgRef.current) downloadChartPanel(svgRef.current, 'network_graph.svg', { transparent: true }) }}
                 className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
                 style={{ padding: '5px 10px', gap: 4 }} title="Export network graph as vector SVG">
                 <Camera size={12} /> SVG

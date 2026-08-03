@@ -175,7 +175,8 @@ def gapped_kmer_features(sequence: str, k: int = 3, gap: int = 1) -> np.ndarray:
 
 
 def prepare_features(sequences: list, forward_primer: str = None, reverse_primer: str = None,
-                     structural_scores: list = None, feature_mode: str = 'kmer'):
+                     structural_scores: list = None, feature_mode: str = 'kmer',
+                     standardize: bool = True):
     """
     Common feature preparation: primer detection, variable region extraction,
     k-mer feature matrix, standardization.
@@ -249,16 +250,20 @@ def prepare_features(sequences: list, forward_primer: str = None, reverse_primer
     else:
         features = kmer_feats
 
-    # Standardize features
-    scaler = StandardScaler()
-    X = scaler.fit_transform(features)
+    # Standardize features (skip when raw cosine distances are needed, e.g. distance matrix)
+    if standardize:
+        scaler = StandardScaler()
+        X = scaler.fit_transform(features)
 
-    # Remove zero-variance columns
-    variance = np.var(X, axis=0)
-    informative_cols = variance > 1e-10
-    if informative_cols.sum() > 0:
-        X = X[:, informative_cols]
-        print(f'[Features] Using {X.shape[1]} informative features (k={k}, dropped {(~informative_cols).sum()} zero-variance)', flush=True)
+        # Remove zero-variance columns
+        variance = np.var(X, axis=0)
+        informative_cols = variance > 1e-10
+        if informative_cols.sum() > 0:
+            X = X[:, informative_cols]
+            print(f'[Features] Using {X.shape[1]} informative features (k={k}, dropped {(~informative_cols).sum()} zero-variance)', flush=True)
+    else:
+        X = features
+        print(f'[Features] Raw (non-standardized) features: {X.shape[1]} dims (k={k})', flush=True)
 
     return X, k, avg_len, prefix_len, suffix_len
 
@@ -295,10 +300,11 @@ def _deduplicate_points(points: list, precision: int = 6) -> list:
     return result
 
 
-def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, feature_mode: str = 'kmer') -> dict:
+def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, feature_mode: str = 'kmer', read_counts: list = None) -> dict:
     """
     Compute t-SNE 2D embedding for the given sequences.
     Supports both k-mer and structure-profile feature modes.
+    Optionally attaches read_counts as 'count' field per point.
     """
     from sklearn.manifold import TSNE
 
@@ -313,8 +319,9 @@ def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, fea
                 'x': float(coords[i, 0]),
                 'y': float(coords[i, 1]),
                 'clusterId': cid,
-                'sequence': seq[:30] + ('...' if len(seq) > 30 else ''),
+                'sequence': seq,
                 'idx': i,
+                'count': int(read_counts[i]) if read_counts and i < len(read_counts) else 1,
             })
         return {'success': True, 'data': _deduplicate_points(result), 'n': n}
 
@@ -365,6 +372,7 @@ def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, fea
         tsne = TSNE(
             n_components=2,
             perplexity=perplexity,
+            early_exaggeration=24,
             learning_rate='auto',
             init='pca' if n >= 3 else 'random',
             random_state=42,
@@ -372,10 +380,12 @@ def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, fea
             metric=metric,
         )
         embedding = tsne.fit_transform(X)
-    except Exception:
+    except (ValueError, np.linalg.LinAlgError) as e:
+        print(f'[tSNE] {metric} metric failed ({e}), falling back to euclidean', flush=True)
         tsne = TSNE(
             n_components=2,
             perplexity=perplexity,
+            early_exaggeration=24,
             learning_rate='auto',
             init='pca' if n >= 3 else 'random',
             random_state=42,
@@ -390,8 +400,9 @@ def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, fea
             'x': float(embedding[i, 0]),
             'y': float(embedding[i, 1]),
             'clusterId': int(cid) if cid is not None else -1,
-            'sequence': seq[:35] + ('...' if len(seq) > 35 else ''),
+            'sequence': seq,
             'idx': i,
+            'count': int(read_counts[i]) if read_counts and i < len(read_counts) else 1,
         })
 
     # Merge duplicate coordinates — replace stacked points with sized markers
@@ -400,7 +411,7 @@ def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, fea
     return {'success': True, 'data': result, 'n': n, 'n_unique': len(result), 'perplexity': perplexity, 'kmerSize': k, 'variableLen': int(avg_len)}
 
 
-def compute_umap(sequences: list, cluster_ids: list, feature_mode: str = 'kmer') -> dict:
+def compute_umap(sequences: list, cluster_ids: list, feature_mode: str = 'kmer', read_counts: list = None) -> dict:
     """
     Compute UMAP 2D embedding for the given sequences.
     UMAP preserves both local and global structure better than t-SNE.
@@ -416,8 +427,9 @@ def compute_umap(sequences: list, cluster_ids: list, feature_mode: str = 'kmer')
                 'x': float(coords[i, 0]),
                 'y': float(coords[i, 1]),
                 'clusterId': cid,
-                'sequence': seq[:30] + ('...' if len(seq) > 30 else ''),
+                'sequence': seq,
                 'idx': i,
+                'count': int(read_counts[i]) if read_counts and i < len(read_counts) else 1,
             })
         return {'success': True, 'data': _deduplicate_points(result), 'n': n}
 
@@ -473,8 +485,9 @@ def compute_pca(sequences: list, cluster_ids: list, feature_mode: str = 'kmer') 
                 'x': float(coords[i, 0]),
                 'y': float(coords[i, 1]),
                 'clusterId': cid,
-                'sequence': seq[:30] + ('...' if len(seq) > 30 else ''),
+                'sequence': seq,
                 'idx': i,
+                'count': int(read_counts[i]) if read_counts and i < len(read_counts) else 1,
             })
         return {'success': True, 'data': _deduplicate_points(result), 'n': n, 'varianceExplained': [0, 0]}
 
@@ -610,9 +623,9 @@ def compute_distance_matrix(sequences: list, cluster_ids: list) -> dict:
     if num_clusters < 2:
         return {'success': True, 'matrix': [[0]], 'clusterIds': unique_clusters, 'n': n}
 
-    X, k, avg_len, _, _ = prepare_features(sequences)
+    X, k, avg_len, _, _ = prepare_features(sequences, standardize=False)
 
-    # Compute full pairwise distance matrix
+    # Compute full pairwise distance matrix on raw k-mer frequencies (cosine distance ∈ [0,1])
     full_dist = cosine_distances(X)
 
     labels = np.array(cluster_ids)
@@ -741,6 +754,9 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
         else:  # silhouette (default)
             return silhouette_score(dist_matrix, labels_arr, metric='precomputed')
 
+    # Collect all (method, K, score) for algorithm selection visualization
+    algo_results = []
+
     methods_to_try = []
     if method == 'auto':
         methods_to_try = ['hierarchical', 'kmeans', 'gmm', 'spectral', 'dbscan', 'hdbscan']
@@ -767,6 +783,8 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
         """Helper: evaluate and update best if improved."""
         nonlocal best_labels, best_score, best_method, best_k
         score = _eval_score(labels_arr)
+        if score > -float('inf'):
+            algo_results.append({'method': method_name, 'K': num_k, 'silhouette': float(score)})
         if score > best_score:
             best_score = score
             best_labels = labels_arr.copy()
@@ -787,6 +805,8 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                     if len(set(labels)) < 2:
                         continue
                     score = _eval_score(labels)
+                    if score > -float('inf'):
+                        algo_results.append({'method': 'hierarchical', 'K': num_k, 'silhouette': float(score)})
                     if score > coarse_best_score:
                         coarse_best_score = score
                         coarse_best_k = num_k
@@ -806,13 +826,13 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                     labels = agg.fit_predict(dist_matrix)
                     try_clustering(labels, 'hierarchical', num_k)
 
-                # Also try ward (euclidean) — often better for k-mer features
-                for num_k in [coarse_best_k - 1, coarse_best_k, coarse_best_k + 1]:
-                    if num_k < 2 or num_k > max_k:
-                        continue
+                # Also try ward (euclidean) — full K sweep as robustness check
+                for num_k in coarse_ks:
                     try:
                         agg = AgglomerativeClustering(n_clusters=num_k, linkage='ward')
                         labels = agg.fit_predict(X)
+                        if len(set(labels)) < 2:
+                            continue
                         try_clustering(labels, 'hierarchical_ward', num_k)
                     except Exception:
                         pass
@@ -826,6 +846,8 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                     if len(set(labels)) < 2:
                         continue
                     score = _eval_score(labels)
+                    if score > -float('inf'):
+                        algo_results.append({'method': 'kmeans', 'K': num_k, 'silhouette': float(score)})
                     if score > coarse_best_score:
                         coarse_best_score = score
                         coarse_best_k = num_k
@@ -846,7 +868,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
             elif m == 'gmm':
                 # GMM — try only 'full' covariance (best for overlapping clusters)
                 coarse_best_k = 2
-                for num_k in coarse_ks[:6]:  # Limit to first 6 K values for speed
+                for num_k in coarse_ks:  # Full K sweep (perf cost acceptable)
                     try:
                         gmm = GaussianMixture(
                             n_components=num_k, covariance_type='full',
@@ -856,6 +878,8 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                         if len(set(labels)) < 2:
                             continue
                         score = _eval_score(labels)
+                        if score > -float('inf'):
+                            algo_results.append({'method': 'gmm', 'K': num_k, 'silhouette': float(score)})
                         if score > best_score:
                             best_score = score
                             best_labels = labels.copy()
@@ -886,7 +910,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                 # Ensure positive semi-definite
                 affinity_matrix = np.clip(affinity_matrix, 0, None)
 
-                for num_k in coarse_ks[:5]:  # Limit for speed
+                for num_k in coarse_ks:
                     try:
                         spec = SpectralClustering(
                             n_clusters=num_k, affinity='precomputed',
@@ -905,7 +929,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                 distances, _ = nn.kneighbors(dist_matrix)
                 k_distances = np.sort(distances[:, -1])
 
-                for p in [20, 40, 60]:
+                for p in [10, 25, 40, 55, 70, 85]:
                     eps = float(np.percentile(k_distances, p))
                     if eps < 0.01:
                         eps = 0.01
@@ -1054,9 +1078,11 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
             result['abundanceThresholdValue'] = int(np.percentile(np.array(read_counts), (1 - abundance_threshold) * 100))
 
     # Permutation test on k-mer features
+    # Use size-sorted labels so permutation arrays match enrichment_scores ordering
     if do_permutation_test and best_k > 1:
         try:
-            perm = permutation_test(X, best_labels, n_perm=n_permutations)
+            remapped_labels = np.array([label_map[int(l)] for l in best_labels])
+            perm = permutation_test(X, remapped_labels, n_perm=n_permutations)
             result['permutation'] = perm
             result['nPermutations'] = n_permutations
         except Exception as e:
@@ -1072,6 +1098,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
         except Exception as e:
             print(f'[OptimalCluster] Abundance model failed: {e}', flush=True)
 
+    result['algorithmResults'] = algo_results
     return result
 
 
@@ -1180,11 +1207,13 @@ class AnalysisHandler(BaseHTTPRequestHandler):
     def handle_tsne(self, sequences, cluster_ids, data):
         perplexity = data.get('perplexity', None)
         feature_mode = data.get('featureMode', 'kmer')
-        return compute_tsne(sequences, cluster_ids, perplexity, feature_mode=feature_mode)
+        read_counts = data.get('readCounts', None)
+        return compute_tsne(sequences, cluster_ids, perplexity, feature_mode=feature_mode, read_counts=read_counts)
 
     def handle_umap(self, sequences, cluster_ids, data):
         feature_mode = data.get('featureMode', 'kmer')
-        return compute_umap(sequences, cluster_ids, feature_mode=feature_mode)
+        read_counts = data.get('readCounts', None)
+        return compute_umap(sequences, cluster_ids, feature_mode=feature_mode, read_counts=read_counts)
 
     def handle_pca(self, sequences, cluster_ids, data):
         feature_mode = data.get('featureMode', 'kmer')
@@ -1326,26 +1355,62 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         similarity_threshold = data.get('similarityThreshold', 0.7)
         max_edges_per_node = data.get('maxEdgesPerNode', 8)
         max_nodes = data.get('maxNodes', 2000)
-        feature_mode = data.get('featureMode', 'structure-profile')
-        
+        max_per_cluster = data.get('maxPerCluster', 200)
+        layout_mode = data.get('layoutMode', 'force')  # 'force' | 'mds'
+        feature_mode = data.get('featureMode', 'kmer')
+        # Normalize legacy/alias feature modes to canonical values
+        if feature_mode in ('auto', 'levenshtein', 'sequence'):
+            feature_mode = 'kmer'
+        elif feature_mode in ('dot-bracket', 'structure'):
+            feature_mode = 'structure-profile'
+
         n = len(sequences)
-        
-        # Subsample if too many nodes (keep top by read count, or uniform if no counts)
-        if n > max_nodes:
-            if read_counts and len(read_counts) == n:
-                # Sort by read count descending
-                indices = sorted(range(n), key=lambda i: read_counts[i], reverse=True)[:max_nodes]
-            else:
-                # Uniform subsample
-                step = max(1, n // max_nodes)
-                indices = list(range(0, n, step))[:max_nodes]
-            sequences = [sequences[i] for i in indices]
-            cluster_ids = [cluster_ids[i] for i in indices]
-            if dot_brackets:
-                dot_brackets = [dot_brackets[i] for i in indices]
-            if read_counts:
-                read_counts = [read_counts[i] for i in indices]
-            n = len(sequences)
+
+        # ── Per-cluster balanced subsampling ──
+        # Global top-N unfairly favors large clusters. Instead, cap each
+        # cluster at max_per_cluster nodes (top by read count), then apply
+        # the global max_nodes cap across clusters proportionally.
+        if read_counts and len(read_counts) == n:
+            # Group indices by cluster
+            cluster_groups = {}
+            for i, cid in enumerate(cluster_ids):
+                cluster_groups.setdefault(int(cid), []).append(i)
+
+            # Per cluster: sort by read count desc, take top max_per_cluster
+            selected = []
+            for cid, idxs in cluster_groups.items():
+                idxs.sort(key=lambda i: read_counts[i], reverse=True)
+                selected.extend(idxs[:max_per_cluster])
+
+            # Global cap: if still too many, take top by read count across clusters
+            if len(selected) > max_nodes:
+                selected.sort(key=lambda i: read_counts[i], reverse=True)
+                selected = selected[:max_nodes]
+
+            selected.sort()  # preserve original order for dot_brackets alignment
+            indices = selected
+        else:
+            # No read counts — uniform per-cluster subsample
+            cluster_groups = {}
+            for i, cid in enumerate(cluster_ids):
+                cluster_groups.setdefault(int(cid), []).append(i)
+            selected = []
+            for cid, idxs in cluster_groups.items():
+                step = max(1, len(idxs) // max_per_cluster) if len(idxs) > max_per_cluster else 1
+                selected.extend(idxs[:max_per_cluster * step:step])
+            if len(selected) > max_nodes:
+                step = max(1, len(selected) // max_nodes)
+                selected = selected[::step][:max_nodes]
+            selected.sort()
+            indices = selected
+
+        sequences = [sequences[i] for i in indices]
+        cluster_ids = [cluster_ids[i] for i in indices]
+        if dot_brackets:
+            dot_brackets = [dot_brackets[i] for i in indices]
+        if read_counts:
+            read_counts = [read_counts[i] for i in indices]
+        n = len(sequences)
         
         # Get or compute features based on mode
         if feature_mode == 'kmer':
@@ -1378,6 +1443,40 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         
         # Compute pairwise cosine similarity
         sim = cosine_similarity(X)
+
+        # ── MDS layout (optional, alternative to force-directed) ──
+        mds_positions = None
+        if layout_mode == 'mds' and n >= 3:
+            # Classical MDS: eigendecomposition of centered distance matrix
+            D = 1.0 - np.clip(sim, -1, 1)  # cosine distance
+            D = (D + D.T) / 2  # symmetrize
+            # Double-center: B = -0.5 * J * D^2 * J
+            n_mat = D.shape[0]
+            H = np.eye(n_mat) - np.ones((n_mat, n_mat)) / n_mat
+            B = -0.5 * H @ (D * D) @ H
+            # Eigendecomposition
+            eigvals, eigvecs = np.linalg.eigh(B)
+            # Take top 2 positive eigenvalues
+            idx = np.argsort(eigvals)[::-1][:2]
+            eigvals_top = eigvals[idx]
+            eigvecs_top = eigvecs[:, idx]
+            # Only use positive eigenvalues
+            valid = eigvals_top > 1e-10
+            if valid.sum() >= 2:
+                coords = eigvecs_top[:, :2] * np.sqrt(np.maximum(eigvals_top[:2], 0))
+                # Normalize to fit canvas
+                coords[:, 0] -= coords[:, 0].mean()
+                coords[:, 1] -= coords[:, 1].mean()
+                scale = max(np.abs(coords).max(), 1)
+                coords /= scale * 0.4  # fit within ~40% of canvas
+                coords += 0.5  # center
+                mds_positions = [
+                    {'x': float(coords[i, 0]), 'y': float(coords[i, 1])}
+                    for i in range(n)
+                ]
+                print(f'[NetworkGraph] MDS layout computed: {n} nodes', flush=True)
+            else:
+                print(f'[NetworkGraph] MDS skipped: degenerate eigenvalues', flush=True)
         
         # Build nodes
         nodes = []
@@ -1415,6 +1514,7 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             'success': True,
             'nodes': nodes,
             'edges': edges,
+            'mdsPositions': mds_positions,
             'stats': {
                 'nodeCount': n,
                 'edgeCount': edge_count,

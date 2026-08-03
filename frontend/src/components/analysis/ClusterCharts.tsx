@@ -14,7 +14,7 @@ import {
   Legend,
   ReferenceLine,
 } from 'recharts'
-import { Image, FileType, Settings2, Camera } from 'lucide-react'
+import { Image, FileType, Settings2, Camera, FileSpreadsheet } from 'lucide-react'
 import { downloadChartPanel } from '@/lib/svg-export'
 import { DistanceMatrixChart } from './DistanceMatrixChart'
 import { ClusterOverviewBubbleChart } from './ClusterOverviewBubbleChart'
@@ -221,7 +221,7 @@ export function ClusterCharts({ data, featureMode, silhouetteScore, quality, per
         )}
 
         {/* Charts grid */}
-        <div ref={chartRef} style={{ padding: '16px 20px' }}>
+        <div ref={chartRef} style={{ padding: '8px 20px 12px' }}>
           <div className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: 20 }}>
             <ClusterOverviewBubbleChart data={filteredData} clusterMeta={clusterMeta} compact />
             <ClusterSizeChart data={filteredData} />
@@ -335,17 +335,14 @@ function BubbleChart({ data }: { data: SequenceCluster[] }) {
             ))}
           </select>
         </div>
-        <button
-          onClick={(e) => {
-            const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement
-            downloadChartPanel(panel, 'E_bubble')
-          }}
-          className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
-          title="Download Chart E as SVG"
-          style={{ padding: '2px 4px' }}
-        >
-          <Camera size={14} />
-        </button>
+        <div className="flex items-center" style={{ gap: 4 }}>
+          <button onClick={(e) => { const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement; downloadChartPanel(panel, 'E_bubble') }} className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Save as SVG" style={{ padding: '4px 8px' }}>
+            <Camera size={13} />
+          </button>
+          <button className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Download CSV" style={{ padding: '4px 8px' }}>
+            <FileSpreadsheet size={13} />
+          </button>
+        </div>
       </div>
       <p className="text-[10px] text-muted-foreground" style={{ marginBottom: 6 }}>
         Bubble size = cluster members; Color = MFE (blue = stable, red = unstable)
@@ -541,17 +538,14 @@ function HeatmapChart({ data }: { data: SequenceCluster[] }) {
         <p className="text-sm font-semibold text-muted-foreground">
           C. Multi-Score Heatmap
         </p>
-        <button
-          onClick={(e) => {
-            const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement
-            downloadChartPanel(panel, 'C_heatmap')
-          }}
-          className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
-          title="Download Chart C as SVG"
-          style={{ padding: '2px 4px' }}
-        >
-          <Camera size={14} />
-        </button>
+        <div className="flex items-center" style={{ gap: 4 }}>
+          <button onClick={(e) => { const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement; downloadChartPanel(panel, 'C_heatmap') }} className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Save as SVG" style={{ padding: '4px 8px' }}>
+            <Camera size={13} />
+          </button>
+          <button className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Download CSV" style={{ padding: '4px 8px' }}>
+            <FileSpreadsheet size={13} />
+          </button>
+        </div>
       </div>
       <p className="text-[10px] text-muted-foreground" style={{ marginBottom: 6 }}>
         Intensity indicates relative score magnitude; darker = higher
@@ -709,17 +703,14 @@ function MFEDistributionChart({ data }: { data: SequenceCluster[] }) {
         <p className="text-sm font-semibold text-muted-foreground">
           D. MFE Comparison: G4 Enabled vs Disabled
         </p>
-        <button
-          onClick={(e) => {
-            const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement
-            downloadChartPanel(panel, 'D_MFE')
-          }}
-          className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
-          title="Download Chart D as SVG"
-          style={{ padding: '2px 4px' }}
-        >
-          <Camera size={14} />
-        </button>
+        <div className="flex items-center" style={{ gap: 4 }}>
+          <button onClick={(e) => { const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement; downloadChartPanel(panel, 'D_MFE') }} className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Save as SVG" style={{ padding: '4px 8px' }}>
+            <Camera size={13} />
+          </button>
+          <button className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Download CSV" style={{ padding: '4px 8px' }}>
+            <FileSpreadsheet size={13} />
+          </button>
+        </div>
       </div>
       <p className="text-[10px] text-muted-foreground" style={{ marginBottom: 6 }}>
         ΔG comparison — more negative = more thermodynamically stable

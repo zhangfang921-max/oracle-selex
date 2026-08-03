@@ -130,6 +130,11 @@ export default function AnalysisPage() {
     kmerSize: number
     featureMode: string
     variableLen: number
+    algorithmResults?: {
+      method: string
+      K: number
+      silhouette: number
+    }[]
     permutation?: {
       p_values: number[]
       significant: boolean[]
@@ -307,6 +312,7 @@ export default function AnalysisPage() {
           variableLen: optResult.variableLen,
           ...(optResult.permutation ? { permutation: optResult.permutation } : {}),
           ...(optResult.abundance ? { abundance: optResult.abundance } : {}),
+          ...(optResult.algorithmResults ? { algorithmResults: optResult.algorithmResults } : {}),
         })
 
         // Step 4+5: G4 + RNA (handled by backend cluster endpoint)
@@ -466,7 +472,7 @@ export default function AnalysisPage() {
           quality: 'n/a',
           numClusters: result.length,
           kmerSize: 0,
-          featureMode: clusterMode === 'sequence' ? 'levenshtein' : 'dot-bracket',
+          featureMode: clusterMode === 'sequence' ? 'kmer' : 'structure-profile',
           variableLen: 0,
         })
 
@@ -549,6 +555,9 @@ export default function AnalysisPage() {
       significant: order.map(i => perm.significant[i] ?? false),
       cluster_sizes: order.map(i => perm.cluster_sizes[i] ?? 0),
       threshold: perm.threshold,
+      nPermutations: (perm as any).nPermutations,
+      null_distributions: (perm as any).null_distributions ? order.map(i => (perm as any).null_distributions[i] ?? []) : undefined,
+      observed_compactness: (perm as any).observed_compactness ? order.map(i => (perm as any).observed_compactness[i] ?? 0) : undefined,
     }
   }, [clusterData, clusterMeta])
 
@@ -1075,12 +1084,13 @@ export default function AnalysisPage() {
               onRunCluster={runClustering}
               onGoToEnrichment={() => setActiveTab('overview')}
               clusterMeta={clusterMeta}
+              permutation={evaluationPermutation}
             />
           </TabsContent>
 
-          <TabsContent value="evaluation" style={{ display: (clusterData.length > 0 && clusterMeta) ? undefined : 'none' }}>
-            <FadeIn>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <TabsContent value="evaluation">
+            {clusterData.length > 0 && clusterMeta ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
                 {/* Cluster Quality Evaluation: silhouette, permutation, dim-reduction */}
                 <ClusterEvaluationContent
                   data={evaluationData}
@@ -1088,6 +1098,7 @@ export default function AnalysisPage() {
                   silhouetteScore={clusterMeta?.silhouetteScore ?? -1}
                   quality={clusterMeta?.quality ?? 'n/a'}
                   permutation={evaluationPermutation}
+                  algorithmResults={clusterMeta?.algorithmResults}
                   maxVisibleClusters={maxVisibleClusters}
                   onMaxVisibleClustersChange={setEvalMaxClusters}
                 />
@@ -1112,7 +1123,12 @@ export default function AnalysisPage() {
                   maxVisibleClusters={maxVisibleClusters}
                 />
               </div>
-            </FadeIn>
+            ) : (
+              <div className="rounded-xl border border-dashed border-border bg-muted/20 flex flex-col items-center justify-center text-center" style={{ padding: '60px 20px', gap: 12 }}>
+                <p className="text-sm font-semibold text-muted-foreground">No clustering data available</p>
+                <p className="text-xs text-muted-foreground">Run clustering with Auto-Optimal ML mode to see quality evaluation charts.</p>
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </div>

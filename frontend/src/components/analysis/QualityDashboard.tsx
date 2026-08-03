@@ -30,6 +30,9 @@ interface QualityDashboardProps {
   permutation?: PermutationData
   data: SequenceCluster[]
   featureMode?: string
+  algorithmResults?: { method: string; K: number; silhouette: number }[]
+  rightPanel?: React.ReactNode
+  maxVisibleClusters?: number
 }
 
 interface ScatterPoint {

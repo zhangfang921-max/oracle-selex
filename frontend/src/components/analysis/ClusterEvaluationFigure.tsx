@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
-import { Download, Activity, FlaskConical } from 'lucide-react'
+import { Camera, FileSpreadsheet, Activity, FlaskConical } from 'lucide-react'
 import { downloadChartPanel } from '@/lib/svg-export'
 import { getClusterColor } from '@/lib/cluster-colors'
 import type { SequenceCluster } from '@/types/analysis'
@@ -101,41 +101,28 @@ export function ClusterEvaluationFigure({
       <div className="flex items-center justify-between border-b border-border" style={{ padding: '12px 20px' }}>
         <div className="flex items-center" style={{ gap: 8 }}>
           <Activity size={14} className="text-primary" />
-          <span className="text-sm font-semibold">Cluster Evaluation Figure</span>
+          <span className="text-sm font-semibold">Per-Cluster Diagnostics</span>
           <span className="text-xs font-medium rounded-full px-2 py-0.5"
             style={{ background: 'color-mix(in oklch, var(--primary) 12%, transparent)', color: 'var(--primary)' }}>
             {fm === 'structure-profile' ? 'Structure-based' : 'K-mer based'}
           </span>
         </div>
-        <button onClick={exportSVG}
-          className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
-          style={{ padding: '5px 10px', gap: 4 }}>
-          <Download size={12} /> SVG
-        </button>
+        <div className="flex items-center" style={{ gap: 4 }}>
+          <button title="Save as SVG" onClick={exportSVG}
+            className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+            style={{ padding: '4px 8px' }}>
+            <Camera size={13} />
+          </button>
+          <button title="Download CSV"
+            className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+            style={{ padding: '4px 8px' }}>
+            <FileSpreadsheet size={13} />
+          </button>
+        </div>
       </div>
 
-      <div id="cluster-eval-figure" style={{ padding: '16px 20px' }}>
-        {/* Quality summary strip */}
-        <div className="flex items-center flex-wrap rounded-lg border border-border/50 bg-muted/10"
-          style={{ padding: '8px 14px', gap: 16, marginBottom: 16 }}>
-          <div className="flex items-center" style={{ gap: 5 }}>
-            <Activity size={13} style={{ color: qualityColor(quality) }} />
-            <span className="text-xs">Silhouette: <strong style={{ color: qualityColor(quality) }}>{silhouetteScore >= 0 ? silhouetteScore.toFixed(3) : 'N/A'}</strong> · <span className="text-muted-foreground">{quality}</span></span>
-          </div>
-          {permutation && (
-            <div className="flex items-center" style={{ gap: 5 }}>
-              <FlaskConical size={13} style={{ color: 'oklch(0.65 0.18 155)' }} />
-              <span className="text-xs">
-                Permutation: <strong style={{ color: 'oklch(0.65 0.18 155)' }}>{sigCount}/{permutation.significant.length} sig</strong>
-                <span className="text-muted-foreground"> at p&lt;{permutation.threshold}</span>
-              </span>
-            </div>
-          )}
-          <span className="text-[10px] font-semibold rounded-full px-2 py-0.5"
-            style={{ background: 'oklch(0.65 0.18 155 / 0.12)', color: 'oklch(0.65 0.18 155)', marginLeft: 'auto', letterSpacing: '0.3px' }}>
-            First permutation-test-validated SELEX clustering
-          </span>
-        </div>
+      <div id="cluster-eval-figure" style={{ padding: '8px 20px 12px' }}>
+{/* Quality summary removed — scores shown in summary cards above */}
 
         {/* Panel (a): Per-cluster permutation significance — horizontal bars */}
         {perClusterSilWithScore && (
