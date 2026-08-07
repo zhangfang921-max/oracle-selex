@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AnimatedRoutes } from "@/components/AnimatedRoutes";
 import { PageTransition } from "@/components/PageTransition";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import Index from "./pages/Index";
 import UploadPage from "./pages/UploadPage";
 import AnalysisPage from "./pages/AnalysisPage";
@@ -32,6 +33,7 @@ function App() {
       <TooltipProvider>
         <Toaster />
         <BrowserRouter>
+          <ErrorBoundary>
           <AnimatedRoutes>
             <Route path="/" data-genie-title="Home" data-genie-key="Home" element={<PageTransition transition="slide-up"><Index /></PageTransition>} />
             <Route path="/upload/:analysisId" data-genie-title="Upload" data-genie-key="Upload" element={<PageTransition transition="slide-up"><UploadPage /></PageTransition>} />
@@ -41,6 +43,7 @@ function App() {
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" data-genie-key="NotFound" data-genie-title="Not Found" element={<PageTransition transition="fade"><NotFound /></PageTransition>} />
           </AnimatedRoutes>
+          </ErrorBoundary>
         </BrowserRouter>
       </TooltipProvider>
     </QueryClientProvider>

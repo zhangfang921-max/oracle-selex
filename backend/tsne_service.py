@@ -19,7 +19,6 @@ from profile_cluster import merge_cross_round_data, compute_cluster_enrichment
 # ============================================================
 _DOTBRACKET_CACHE = {}
 
-
 def _ensure_dot_brackets(sequences: list) -> list:
     """Return dot-bracket strings for all sequences, computing via RNAfold if not cached."""
     import urllib.request
@@ -58,7 +57,6 @@ def _ensure_dot_brackets(sequences: list) -> list:
     return dbs
 
 PORT = 4003
-
 
 def detect_primers(sequences: list, threshold: float = 0.9) -> tuple:
     """
@@ -99,7 +97,6 @@ def detect_primers(sequences: list, threshold: float = 0.9) -> tuple:
 
     return (prefix_len, suffix_len)
 
-
 def kmer_features(sequence: str, k: int = 4) -> np.ndarray:
     """
     Compute k-mer frequency feature vector for a sequence.
@@ -134,7 +131,6 @@ def kmer_features(sequence: str, k: int = 4) -> np.ndarray:
 
     features = np.array([counts.get(km, 0) / total for km in all_kmers], dtype=float)
     return features
-
 
 def gapped_kmer_features(sequence: str, k: int = 3, gap: int = 1) -> np.ndarray:
     """
@@ -172,7 +168,6 @@ def gapped_kmer_features(sequence: str, k: int = 3, gap: int = 1) -> np.ndarray:
 
     features = np.array([counts.get(km, 0) / total for km in all_kmers], dtype=float)
     return features
-
 
 def prepare_features(sequences: list, forward_primer: str = None, reverse_primer: str = None,
                      structural_scores: list = None, feature_mode: str = 'kmer',
@@ -267,7 +262,6 @@ def prepare_features(sequences: list, forward_primer: str = None, reverse_primer
 
     return X, k, avg_len, prefix_len, suffix_len
 
-
 def _deduplicate_points(points: list, precision: int = 6) -> list:
     """Merge points with identical (x, y) coordinates — floating-point safe.
     
@@ -298,7 +292,6 @@ def _deduplicate_points(points: list, precision: int = 6) -> list:
         result.append(first)
 
     return result
-
 
 def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, feature_mode: str = 'kmer', read_counts: list = None) -> dict:
     """
@@ -410,7 +403,6 @@ def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, fea
 
     return {'success': True, 'data': result, 'n': n, 'n_unique': len(result), 'perplexity': perplexity, 'kmerSize': k, 'variableLen': int(avg_len)}
 
-
 def compute_umap(sequences: list, cluster_ids: list, feature_mode: str = 'kmer', read_counts: list = None) -> dict:
     """
     Compute UMAP 2D embedding for the given sequences.
@@ -468,7 +460,6 @@ def compute_umap(sequences: list, cluster_ids: list, feature_mode: str = 'kmer',
 
     return {'success': True, 'data': result, 'n': n, 'n_unique': len(result), 'nNeighbors': n_neighbors, 'minDist': min_dist, 'kmerSize': k, 'variableLen': int(avg_len)}
 
-
 def compute_pca(sequences: list, cluster_ids: list, feature_mode: str = 'kmer') -> dict:
     """
     Compute PCA 2D projection for the given sequences.
@@ -525,7 +516,6 @@ def compute_pca(sequences: list, cluster_ids: list, feature_mode: str = 'kmer') 
         'kmerSize': k,
         'variableLen': int(avg_len),
     }
-
 
 def compute_silhouette(sequences: list, cluster_ids: list, feature_mode: str = 'kmer', dot_brackets: list = None) -> dict:
     """
@@ -608,7 +598,6 @@ def compute_silhouette(sequences: list, cluster_ids: list, feature_mode: str = '
         'kmerSize': k,
     }
 
-
 def compute_distance_matrix(sequences: list, cluster_ids: list) -> dict:
     """
     Compute inter-cluster distance matrix (average pairwise cosine distance between clusters).
@@ -661,7 +650,6 @@ def compute_distance_matrix(sequences: list, cluster_ids: list) -> dict:
         'numClusters': num_clusters,
         'kmerSize': k,
     }
-
 
 def compute_optimal_clustering(sequences: list, method: str = 'auto', max_clusters: int = 30,
                                 min_clusters: int = 2,
@@ -1101,13 +1089,11 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
     result['algorithmResults'] = algo_results
     return result
 
-
 class AnalysisHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/health' or self.path == '/':
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
-            self.send_header('Access-Control-Allow-Origin', '*')
             self.end_headers()
             self.wfile.write(json.dumps({
                 'status': 'ok',
@@ -1143,7 +1129,6 @@ class AnalysisHandler(BaseHTTPRequestHandler):
                 result = self.handle_enrich_analyze(data)
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
-                self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 self.wfile.write(json.dumps(result).encode())
             except Exception as e:
@@ -1151,7 +1136,6 @@ class AnalysisHandler(BaseHTTPRequestHandler):
                 traceback.print_exc()
                 self.send_response(500)
                 self.send_header('Content-Type', 'application/json')
-                self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 self.wfile.write(json.dumps({'success': False, 'message': str(e)}).encode())
             return
@@ -1163,7 +1147,6 @@ class AnalysisHandler(BaseHTTPRequestHandler):
                 result = self.handle_cluster_bubble(data)
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
-                self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 self.wfile.write(json.dumps(result).encode())
             except Exception as e:
@@ -1171,7 +1154,6 @@ class AnalysisHandler(BaseHTTPRequestHandler):
                 traceback.print_exc()
                 self.send_response(500)
                 self.send_header('Content-Type', 'application/json')
-                self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 self.wfile.write(json.dumps({'success': False, 'message': str(e)}).encode())
             return
@@ -1189,7 +1171,6 @@ class AnalysisHandler(BaseHTTPRequestHandler):
 
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
-                self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 self.wfile.write(json.dumps(result).encode())
             except Exception as e:
@@ -1197,7 +1178,6 @@ class AnalysisHandler(BaseHTTPRequestHandler):
                 traceback.print_exc()
                 self.send_response(500)
                 self.send_header('Content-Type', 'application/json')
-                self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 self.wfile.write(json.dumps({'success': False, 'message': str(e)}).encode())
         else:
@@ -1620,17 +1600,13 @@ class AnalysisHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self.send_response(200)
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'POST, GET, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
         self.end_headers()
 
     def log_message(self, format, *args):
         pass
 
-
 if __name__ == '__main__':
-    server = HTTPServer(('0.0.0.0', PORT), AnalysisHandler)
+    server = HTTPServer(('127.0.0.1', PORT), AnalysisHandler)
     print(f'Cluster Analysis service running on port {PORT}', flush=True)
     print(f'Endpoints: /tsne, /umap, /pca, /silhouette, /distance_matrix, /optimal_cluster', flush=True)
     print(f'Methods: hierarchical, dbscan, hdbscan, kmeans, gmm, spectral', flush=True)

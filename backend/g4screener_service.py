@@ -63,7 +63,6 @@ PORT = 4002
 # Global ANN model (loaded once at startup)
 ann_model = None
 
-
 # ---------------------------------------------------------------------------
 # Original G4RNA Screener algorithms (adapted from g4base.py for Python 3)
 # ---------------------------------------------------------------------------
@@ -84,7 +83,6 @@ def cgcc_scorer(sequence):
     if C_score == 0:
         C_score = 1
     return float(G_score) / float(C_score)
-
 
 def g4hunter(sequence):
     """
@@ -109,7 +107,6 @@ def g4hunter(sequence):
     if len(g4h_map) == 0:
         return 0.0
     return sum(g4h_map) / float(len(g4h_map))
-
 
 def trimer_features(sequence):
     """
@@ -139,7 +136,6 @@ def trimer_features(sequence):
     features = np.array([counts.get(t, 0) / float(total) for t in trimers], dtype=float)
     return features
 
-
 def g4nn_score(sequence, ann):
     """
     G4NN score using the pre-trained ANN model.
@@ -156,7 +152,6 @@ def g4nn_score(sequence, ann):
     except Exception as e:
         print(f"[G4Screener] ANN activation error: {e}", flush=True)
         return 0.0
-
 
 def screen_sequence(sequence, ann):
     """
@@ -189,7 +184,6 @@ def screen_sequence(sequence, ann):
         'length': len(seq),
     }
 
-
 # ---------------------------------------------------------------------------
 # HTTP Server
 # ---------------------------------------------------------------------------
@@ -199,7 +193,6 @@ class G4ScreenerHandler(BaseHTTPRequestHandler):
         if self.path == '/health':
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
-            self.send_header('Access-Control-Allow-Origin', '*')
             self.end_headers()
             self.wfile.write(json.dumps({
                 'status': 'ok',
@@ -225,7 +218,6 @@ class G4ScreenerHandler(BaseHTTPRequestHandler):
 
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
-                self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 self.wfile.write(json.dumps({
                     'success': True,
@@ -246,14 +238,10 @@ class G4ScreenerHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self.send_response(200)
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'POST, GET, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
         self.end_headers()
 
     def log_message(self, format, *args):
         pass
-
 
 def load_ann_model():
     """Load the pre-trained G4RNA ANN model from pickle."""
@@ -288,12 +276,11 @@ def load_ann_model():
         print(f"[G4Screener] Failed to load ANN model: {e}", flush=True)
         ann_model = None
 
-
 if __name__ == '__main__':
     # Load the ANN model
     load_ann_model()
 
-    server = HTTPServer(('0.0.0.0', PORT), G4ScreenerHandler)
+    server = HTTPServer(('127.0.0.1', PORT), G4ScreenerHandler)
     print(f'G4RNA Screener service running on port {PORT}', flush=True)
     try:
         server.serve_forever()

@@ -16,7 +16,6 @@ class RNAFoldHandler(BaseHTTPRequestHandler):
         if self.path == '/health':
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
-            self.send_header('Access-Control-Allow-Origin', '*')
             self.end_headers()
             self.wfile.write(json.dumps({
                 'status': 'ok',
@@ -43,7 +42,6 @@ class RNAFoldHandler(BaseHTTPRequestHandler):
 
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
-                self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
                 self.wfile.write(json.dumps({'success': True, 'data': results}).encode())
             except Exception as e:
@@ -57,9 +55,7 @@ class RNAFoldHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self.send_response(200)
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'POST, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Content-Type', 'text/plain')
         self.end_headers()
 
     def log_message(self, format, *args):
@@ -115,7 +111,7 @@ def fold_sequence(sequence: str, gquad: bool = True) -> dict:
 
 
 if __name__ == '__main__':
-    server = HTTPServer(('0.0.0.0', PORT), RNAFoldHandler)
+    server = HTTPServer(('127.0.0.1', PORT), RNAFoldHandler)
     print(f'ViennaRNA RNAfold service running on port {PORT}', flush=True)
     try:
         server.serve_forever()

@@ -1,6 +1,7 @@
 import express, { Application } from 'express'
 import cors from 'cors'
 import compression from 'compression'
+import rateLimit from 'express-rate-limit'
 import 'express-async-errors'
 import path from 'path'
 import { env } from './config/env'
@@ -28,18 +29,24 @@ export const createApp = (): Application => {
     })
   )
 
+  // Rate limiting — protects against DoS on compute-intensive endpoints
+  const apiLimiter = rateLimit({
+    windowMs: env.RATE_LIMIT_WINDOW_MS,
+    max: env.RATE_LIMIT_MAX_REQUESTS,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests, please try again later.' },
+  })
+
   // Body parsing and compression
   app.use(express.json({ limit: '100mb' }))
   app.use(express.urlencoded({ extended: true, limit: '100mb' }))
   app.use(compression())
 
-  // API routes - System & Health
+  // API routes — apply rate limiting to analysis and enrich endpoints
   app.use(env.API_PREFIX, systemRouter)
-
-  app.use(`${env.API_PREFIX}/analysis`, analysisRouter)
-
-  // Enrichment analysis (cross-round)
-  app.use(`${env.API_PREFIX}/enrich`, enrichRouter)
+  app.use(`${env.API_PREFIX}/analysis`, apiLimiter, analysisRouter)
+  app.use(`${env.API_PREFIX}/enrich`, apiLimiter, enrichRouter)
 
   // Serve React frontend (production build)
   app.use(express.static(path.resolve(__dirname, '../../frontend/dist')))
@@ -48,12 +55,6 @@ export const createApp = (): Application => {
   })
 
   // Error handling
-  // Serve React frontend (production build)
-  app.use(express.static(path.resolve(__dirname, "../../frontend/dist")))
-  app.get(/^(?!\/api\/).*/, (_req, res) => {
-    res.sendFile(path.resolve(__dirname, "../../frontend/dist/index.html"))
-  })
-
   app.use(errorHandler)
 
   return app
