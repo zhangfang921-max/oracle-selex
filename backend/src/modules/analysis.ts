@@ -133,21 +133,24 @@ analysisRouter.post('/upload', upload.single('file'), handleMulterError, async (
       ? sequences.sort((a, b) => b.readCount - a.readCount).slice(0, maxStoredSequences)
       : sequences
 
-    // Use raw SQL multi-row INSERT for massive speed improvement over Prisma createMany
+    // Use parameterized INSERT for safety
     const batchSize = 2000
     for (let i = 0; i < seqsToStore.length; i += batchSize) {
       const batch = seqsToStore.slice(i, i + batchSize)
-      const values = batch.map((s) => {
+      // Build parameterized multi-row INSERT
+      const placeholders: string[] = []
+      const params: any[] = []
+      batch.forEach((s, idx) => {
         const pctRead = totalReads > 0 ? (s.readCount / totalReads) * 100 : 0
-        // Escape single quotes in sequence
-        const escapedSeq = s.sequence.replace(/'/g, "''")
-        // Generate a unique id (cuid-like: timestamp + random)
         const id = `seq${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
-        return `('${id}', '${round.id}', '${escapedSeq}', ${s.readCount}, ${pctRead})`
-      }).join(',')
+        const offset = idx * 5
+        placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5})`)
+        params.push(id, round.id, s.sequence, s.readCount, pctRead)
+      })
 
       await prisma.$executeRawUnsafe(
-        `INSERT INTO "Sequence" ("id", "roundId", "sequence", "readCount", "percentRead") VALUES ${values} ON CONFLICT DO NOTHING`
+        `INSERT INTO "Sequence" ("id", "roundId", "sequence", "readCount", "percentRead") VALUES ${placeholders.join(',')} ON CONFLICT DO NOTHING`,
+        ...params
       )
     }
 
