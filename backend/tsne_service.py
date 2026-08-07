@@ -373,6 +373,7 @@ def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, fea
             metric=metric,
         )
         embedding = tsne.fit_transform(X)
+        embedding = np.nan_to_num(embedding, nan=0.0, posinf=1e6, neginf=-1e6)
     except (ValueError, np.linalg.LinAlgError) as e:
         print(f'[tSNE] {metric} metric failed ({e}), falling back to euclidean', flush=True)
         tsne = TSNE(
@@ -386,6 +387,7 @@ def compute_tsne(sequences: list, cluster_ids: list, perplexity: int = None, fea
             metric='euclidean',
         )
         embedding = tsne.fit_transform(X)
+        embedding = np.nan_to_num(embedding, nan=0.0, posinf=1e6, neginf=-1e6)
 
     result = []
     for i, (seq, cid) in enumerate(zip(sequences, cluster_ids)):
@@ -445,6 +447,7 @@ def compute_umap(sequences: list, cluster_ids: list, feature_mode: str = 'kmer',
         random_state=42,
     )
     embedding = reducer.fit_transform(X)
+    embedding = np.nan_to_num(embedding, nan=0.0, posinf=1e6, neginf=-1e6)
 
     result = []
     for i, (seq, cid) in enumerate(zip(sequences, cluster_ids)):
@@ -493,6 +496,7 @@ def compute_pca(sequences: list, cluster_ids: list, feature_mode: str = 'kmer') 
 
     pca = PCA(n_components=2, random_state=42)
     embedding = pca.fit_transform(X)
+    embedding = np.nan_to_num(embedding, nan=0.0, posinf=1e6, neginf=-1e6)
     variance_explained = pca.explained_variance_ratio_.tolist()
 
     result = []
