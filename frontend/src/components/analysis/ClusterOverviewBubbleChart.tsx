@@ -1,5 +1,6 @@
 import { useMemo, useRef, useCallback } from 'react'
 import {
+  Legend,
   ScatterChart,
   Scatter,
   XAxis,
@@ -12,7 +13,8 @@ import {
   Label,
 } from 'recharts'
 import { Camera, FileSpreadsheet } from 'lucide-react'
-import { downloadChartPanel } from '@/lib/svg-export'
+import { downloadChartPanel, downloadPanelAsPNG } from '@/lib/svg-export'
+import { ChartLayout } from '@/config/chartLayout'
 import type { SequenceCluster } from '@/types/analysis'
 
 interface ClusterOverviewBubbleChartProps {
@@ -37,7 +39,7 @@ const G4_RISK_LABELS: Record<string, string> = {
   Low: 'Low (0 / 3 thresholds passed)',
 }
 
-const AXIS_BLACK = '#1a1a1a'
+const AXIS_BLACK = '#000'
 
 export function ClusterOverviewBubbleChart({ data, clusterMeta, compact }: ClusterOverviewBubbleChartProps) {
   const panelRef = useRef<HTMLDivElement>(null)
@@ -60,7 +62,7 @@ export function ClusterOverviewBubbleChart({ data, clusterMeta, compact }: Clust
       x: c.size,
       y: c.avgMaxPercentRead,
       z: Math.max(c.size, 1),
-      name: `Cluster ${c.id}`,
+      name: `#${i + 1}`,
       size: c.size,
       enrichment: c.avgMaxPercentRead,
       g4Risk: c.g4Risk,
@@ -85,26 +87,24 @@ export function ClusterOverviewBubbleChart({ data, clusterMeta, compact }: Clust
   // ── Chart content (shared between compact and full modes) ──
   const chartContent = (
     <>
-      {/* Legend + thresholds — compact single line */}
-      <div className="flex items-center justify-center flex-wrap" style={{ gap: 10, marginBottom: 6 }}>
-        {(['High', 'Medium', 'Low'] as const).map((risk) => (
-          <span key={risk} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, color: AXIS_BLACK }}>
-            <span style={{ width: 9, height: 9, borderRadius: '50%', backgroundColor: G4_RISK_COLORS[risk], opacity: 0.85, display: 'inline-block', flexShrink: 0 }} />
-            {risk}
-          </span>
-        ))}
-        <span style={{ fontSize: 10, color: 'var(--muted-foreground)', marginLeft: 2 }}>
-          (cGcC &gt; 4.5 · G4H &gt; 0.9 · G4NN &gt; 0.5)
-        </span>
-      </div>
-      <div style={{ width: '100%', aspectRatio: '3/2' }}><ResponsiveContainer width="100%" height="100%">
-        <ScatterChart margin={{ top: 20, right: 30, bottom: 55, left: 65 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.5 0 0 / 0.08)" />
-          <XAxis type="number" dataKey="x" name="Cluster Size" domain={[0, 'auto']} tick={{ fontSize: 13, fill: AXIS_BLACK }} stroke={AXIS_BLACK} tickLine={{ stroke: AXIS_BLACK }}>
-            <Label value="Cluster Size (members)" position="insideBottom" offset={-12} style={{ fontSize: 14, fontWeight: 600, fill: AXIS_BLACK }} />
+      <div style={{ width: 650, maxWidth: '100%', aspectRatio: '3/2', position: 'relative', margin: '0 auto' }}><ResponsiveContainer width="100%" height="100%">
+        <ScatterChart margin={ChartLayout.bubble.margin}>
+                    <XAxis type="number" dataKey="x" name="Cluster Size" domain={[0, 70]} ticks={[0,10,20,30,40,50,60,70]} tick={{ fontSize: 14, fill: AXIS_BLACK, fontFamily: 'system-ui, sans-serif', fontWeight: 600 }} stroke={AXIS_BLACK} strokeWidth={1} tickLine={{ stroke: AXIS_BLACK }}>
+            <Label value="Cluster Size (members)" position="insideBottom" offset={-10} style={{ fontSize: 16, fontWeight: 600, fill: AXIS_BLACK, fontFamily: 'system-ui, sans-serif' }} />
           </XAxis>
-          <YAxis type="number" dataKey="y" name="Enrichment" domain={[0, 'auto']} tick={{ fontSize: 13, fill: AXIS_BLACK }} stroke={AXIS_BLACK} tickLine={{ stroke: AXIS_BLACK }}>
-            <Label value="Avg Max Percent Read" angle={-90} position="center" offset={-45} style={{ fontSize: 14, fontWeight: 600, fill: AXIS_BLACK }} />
+          <YAxis type="number" dataKey="y" name="Enrichment" domain={[0, 0.06]} ticks={[0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06]} tick={{ fontSize: 14, fill: AXIS_BLACK, fontFamily: 'system-ui, sans-serif', fontWeight: 600 }} stroke={AXIS_BLACK} strokeWidth={1} tickLine={{ stroke: AXIS_BLACK }}>
+            <Label
+              content={({ viewBox }: any) => {
+                const { x, y, height } = viewBox || { x: 0, y: 0, height: 0 };
+                return (
+                  <text x={x - ChartLayout.bubble.yLabelDx} y={y + height / 2} textAnchor="middle"
+                    transform={`rotate(-90, ${x - ChartLayout.bubble.yLabelDx}, ${y + height / 2})`}
+                    fontSize={16} fontWeight={600} fill={AXIS_BLACK} fontFamily="system-ui, sans-serif">
+                    Avg Max Percent Read
+                  </text>
+                );
+              }}
+            />
           </YAxis>
           <ZAxis type="number" dataKey="z" range={[25, 800]} />
           <Tooltip cursor={{ strokeDasharray: '3 3' }} content={({ payload }) => {
@@ -143,17 +143,29 @@ export function ClusterOverviewBubbleChart({ data, clusterMeta, compact }: Clust
           />
         </ScatterChart>
       </ResponsiveContainer>
+      {/* Legend — HTML floating overlay */}
+      <div data-legend="panel-a-results" style={{ position: 'absolute', top: 8, left: 220, display: 'flex', flexWrap: 'wrap', gap: 8, background: 'rgba(255,255,255,0.12)', borderRadius: 6, padding: '4px 8px', pointerEvents: 'none' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 14, fontWeight: 600, color: '#1a1a1a' }}>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: G4_RISK_COLORS.High, display: 'inline-block' }} />High G4
+        </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 14, fontWeight: 600, color: '#1a1a1a' }}>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: G4_RISK_COLORS.Medium, display: 'inline-block' }} />Medium G4
+        </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 14, fontWeight: 600, color: '#1a1a1a' }}>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: G4_RISK_COLORS.Low, display: 'inline-block' }} />Low G4
+        </span>
+      </div>
     </div>
     </>
   )
 
   if (compact) {
     return (
-      <div ref={panelRef} className="chart-panel">
-        <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
-          <p className="text-sm font-semibold text-muted-foreground">A. Cluster Overview</p>
+      <div ref={panelRef} id="panel-a-results" className="chart-panel">
+        <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
+          <p className="text-sm font-semibold">A. Cluster Overview</p>
           <div className="flex items-center" style={{ gap: 4 }}>
-            <button onClick={(e) => { const panel = (e.target as HTMLElement).closest('.chart-panel') as HTMLElement; downloadChartPanel(panel, 'A_cluster_overview') }} className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Save as SVG" style={{ padding: '4px 8px' }}>
+            <button onClick={() => downloadPanelAsPNG(document.getElementById('panel-a-results'), 'A_cluster_overview')} className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Save as PNG" style={{ padding: '4px 8px' }}>
               <Camera size={13} />
             </button>
             <button className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer" title="Download CSV" style={{ padding: '4px 8px' }}>
@@ -162,6 +174,12 @@ export function ClusterOverviewBubbleChart({ data, clusterMeta, compact }: Clust
           </div>
         </div>
         <div style={{ padding: '8px 20px 12px' }}>{chartContent}</div>
+        {/* Caption */}
+        <div className="rounded-lg border border-border/50 bg-muted/5" style={{ padding: '10px 14px', marginTop: 4 }}>
+          <p className="text-xs font-semibold" style={{ marginBottom: 4 }}>
+            <strong>A.</strong> Cluster overview showing size (x-axis) vs read abundance (y-axis). Bubble area ∝ cluster size. Colors represent composite G4 risk level.
+          </p>
+        </div>
       </div>
     )
   }

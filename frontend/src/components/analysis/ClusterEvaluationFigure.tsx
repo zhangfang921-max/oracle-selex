@@ -35,7 +35,7 @@ export function ClusterEvaluationFigure({
   maxVisibleClusters: extMax,
 }: ClusterEvalFigureProps) {
   const maxVisibleClusters = extMax ?? 0
-  const fm = featureMode || 'structure-profile'
+  const fm = featureMode || 'kmer'
 
   // Per-cluster silhouette from permutation
   const perClusterSil = useMemo(() => {
@@ -97,8 +97,8 @@ export function ClusterEvaluationFigure({
   }
 
   return (
-    <div className="border border-border rounded-xl bg-card overflow-hidden" style={{ marginBottom: 20 }}>
-      <div className="flex items-center justify-between border-b border-border" style={{ padding: '12px 20px' }}>
+    <div className="border border-border rounded-xl bg-card overflow-hidden" style={{ marginBottom: 16 }}>
+      <div className="flex items-center justify-between border-b border-border" style={{ padding: '6px 20px' }}>
         <div className="flex items-center" style={{ gap: 8 }}>
           <Activity size={14} className="text-primary" />
           <span className="text-sm font-semibold">Per-Cluster Diagnostics</span>
@@ -124,17 +124,19 @@ export function ClusterEvaluationFigure({
       <div id="cluster-eval-figure" style={{ padding: '8px 20px 12px' }}>
 {/* Quality summary removed — scores shown in summary cards above */}
 
+        {/* Panels (a) and (b) — side by side */}
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         {/* Panel (a): Per-cluster permutation significance — horizontal bars */}
         {perClusterSilWithScore && (
-          <div className="border border-border rounded-lg overflow-hidden" style={{ marginBottom: 12 }}>
+          <div className="border border-border rounded-lg overflow-hidden" style={{ flex: '1 1 320px', minWidth: 0 }}>
             <div className="border-b border-border bg-muted/20" style={{ padding: '8px 14px' }}>
               <span className="text-xs font-semibold">
-                (a) Permutation Test Significance · p&lt;{permutation?.threshold || 0.05} threshold
+                D. Permutation Significance · p&lt;{permutation?.threshold || 0.05}
               </span>
             </div>
-            <div style={{ padding: '12px 16px' }}>
+            <div style={{ padding: '4px 16px 12px' }}>
               <svg className="recharts-surface" width="100%" height={Math.max(80, perClusterSilWithScore.length * 26 + 50)} viewBox={`0 0 620 ${Math.max(80, perClusterSilWithScore.length * 26 + 50)}`} style={{ maxWidth: 620 }}>
-                <text x={310} y={perClusterSilWithScore.length * 26 + 38} textAnchor="middle" style={{ fontSize: 11, fill: 'var(--muted-foreground)' }}>
+                <text x={310} y={perClusterSilWithScore.length * 26 + 38} textAnchor="middle" style={{ fontSize: 16, fill: '#1a1a1a', fontWeight: 600, fontFamily: 'system-ui, sans-serif' }}>
                   p-values per cluster (green = significant @ p&lt;{permutation?.threshold || 0.05})
                 </text>
                 <line x1={52} y1={16} x2={52} y2={perClusterSilWithScore.length * 26 + 8} stroke="var(--border)" strokeWidth={0.8} />
@@ -144,7 +146,7 @@ export function ClusterEvaluationFigure({
                   <>
                     <line x1={52} y1={16} x2={52} y2={perClusterSilWithScore.length * 26 + 12}
                       stroke="oklch(0.68 0.20 75)" strokeDasharray="4 4" strokeWidth={0.8} />
-                    <text x={54} y={perClusterSilWithScore.length * 26 + 26} style={{ fontSize: 9, fill: 'oklch(0.68 0.20 75)' }}>
+                    <text x={54} y={perClusterSilWithScore.length * 26 + 26} style={{ fontSize: 16, fill: 'oklch(0.68 0.20 75)' }}>
                       p={permutation.threshold}
                     </text>
                   </>
@@ -155,12 +157,12 @@ export function ClusterEvaluationFigure({
                   const y = 24 + i * 26
                   return (
                     <g key={`perm-${item.cid}`}>
-                      <text x={8} y={y + 13} style={{ fontSize: 10, fill: 'var(--muted-foreground)' }}>
+                      <text x={8} y={y + 13} style={{ fontSize: 16, fill: '#1a1a1a', fontWeight: 600, fontFamily: 'system-ui, sans-serif' }}>
                         #{item.cid}
                       </text>
                       <rect x={52} y={y} width={barW} height={20} rx={3} fill={color} fillOpacity={0.75} />
                       <text x={Math.min(52 + barW, 560) + 6} y={y + 14}
-                        style={{ fontSize: 9, fill: color, fontWeight: item.significant ? 700 : 400 }}>
+                        style={{ fontSize: 16, fill: color, fontWeight: item.significant ? 700 : 400 }}>
                         p={item.pValue < 0.001 ? '<0.001' : item.pValue.toFixed(3)}
                       </text>
                     </g>
@@ -201,24 +203,24 @@ export function ClusterEvaluationFigure({
           rows[rows.length-1].isLast = true
           const totalH = y + 30
           return (
-            <div className="border border-border rounded-lg overflow-hidden">
+            <div className="border border-border rounded-lg overflow-hidden" style={{ flex: '1 1 320px', minWidth: 0 }}>
               <div className="border-b border-border bg-muted/20" style={{ padding: '8px 14px' }}>
-                <span className="text-xs font-semibold">(b) Silhouette Plot — per-point cluster fit</span>
+                <span className="text-xs font-semibold">E. Silhouette — per-point cluster fit</span>
                 <span className="text-[10px] text-muted-foreground ml-2">· each bar = one sequence · sorted by fit within cluster · avg={globalAvg.toFixed(3)}</span>
               </div>
-              <div style={{ padding: '12px 16px' }}>
+              <div style={{ padding: '4px 16px 12px' }}>
                 <svg className="recharts-surface" width="100%" height={totalH} viewBox={`0 0 620 ${totalH}`} style={{ maxWidth: 620 }}>
                   {/* Reference: 0 */}
                   <line x1={xScale(0)} y1={8} x2={xScale(0)} y2={totalH - 22} stroke="var(--border)" strokeWidth={1} />
                   {/* Reference: global average */}
                   <line x1={xScale(globalAvg)} y1={8} x2={xScale(globalAvg)} y2={totalH - 22}
                     stroke="oklch(0.5 0.2 25)" strokeWidth={1.2} strokeDasharray="6 4" />
-                  <text x={xScale(globalAvg)} y={totalH - 6} textAnchor="middle" style={{ fontSize: 10, fill: 'oklch(0.5 0.2 25)', fontWeight: 600 }}>
+                  <text x={xScale(globalAvg)} y={totalH - 6} textAnchor="middle" style={{ fontSize: 16, fill: 'oklch(0.5 0.2 25)', fontWeight: 600 }}>
                     avg={globalAvg.toFixed(3)}
                   </text>
                   {/* Threshold annotations */}
                   {[0.25, 0.5].map(t => (
-                    <text key={`ann-${t}`} x={xScale(t)} y={14} textAnchor="middle" style={{ fontSize: 8, fill: 'var(--muted-foreground)' }}>
+                    <text key={`ann-${t}`} x={xScale(t)} y={14} textAnchor="middle" style={{ fontSize: 16, fill: '#1a1a1a', fontWeight: 600, fontFamily: 'system-ui, sans-serif' }}>
                       {t === 0.5 ? 'strong' : 'mod'}
                     </text>
                   ))}
@@ -230,7 +232,7 @@ export function ClusterEvaluationFigure({
                     return (
                       <g key={`sil-${i}`}>
                         {row.isFirst && (
-                          <text x={ml - 4} y={row.y + barH + 3} textAnchor="end" style={{ fontSize: 9, fill: 'var(--muted-foreground)', fontWeight: 600 }}>
+                          <text x={ml - 4} y={row.y + barH + 3} textAnchor="end" style={{ fontSize: 16, fill: '#1a1a1a', fontWeight: 600, fontFamily: 'system-ui, sans-serif' }}>
                             #{row.cid}
                           </text>
                         )}
@@ -248,18 +250,16 @@ export function ClusterEvaluationFigure({
             </div>
           )
         })()}
+        </div>{/* end flex row for (a)+(b) */}
       </div>
 
       {/* Figure caption */}
       <div className="rounded-lg border border-border/50 bg-muted/5" style={{ padding: '10px 14px', marginTop: 12 }}>
         <p className="text-xs font-semibold" style={{ marginBottom: 4 }}>
-          Fig. Cluster quality assessment via permutation test and silhouette analysis.
+          (D) Per-cluster diagnostics: permutation significance and silhouette analysis.
         </p>
         <p className="text-xs text-muted-foreground" style={{ lineHeight: 1.7 }}>
-          (a) Permutation test per cluster (1,000 random samplings). Green = significant (p&lt;{permutation?.threshold || 0.05}), gray = not significant.
-          (b) Per-cluster silhouette scores from {fm === 'structure-profile' ? 'structure-profile' : fm === 'kmer' ? 'k-mer' : fm} features — higher = stronger cohesion.
-          Dimensionality reduction (t-SNE/PCA/UMAP) available via the Sequence Cluster Map selector above.
-          First application of permutation-test-validated clustering to SELEX NGS data.
+          Left: permutation test p-values per cluster (1,000 random reassignments). Green = significant at p&lt;{permutation?.threshold || 0.05}, gray = not significant. Right: per-point silhouette scores — each bar = one sequence, sorted by fit within cluster. Bar color: green ≥ 0.5, blue ≥ 0.25, amber &lt; 0.25. Feature space: {fm === 'structure-profile' ? 'structure-profile' : fm === 'kmer' ? 'k-mer cosine' : fm}. First application of permutation-test-validated clustering to SELEX NGS data.
         </p>
       </div>
     </div>

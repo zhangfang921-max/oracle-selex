@@ -125,6 +125,57 @@ function exportClusterJSON(data: SequenceCluster[], clusterMeta?: ClusterMeta | 
   URL.revokeObjectURL(url)
 }
 
+/** Export per-member CSV for downstream analysis (cluster-level graph, stats).
+ *  Columns: sequence, cluster, read_count, z_score, significant */
+function exportMembersCSV(
+  data: SequenceCluster[],
+  permutation?: { p_values: number[]; significant: boolean[]; cluster_sizes: number[]; threshold: number } | null
+) {
+  const headers = ['sequence', 'cluster', 'read_count', 'z_score', 'significant']
+
+  const rows: string[][] = []
+  data.forEach((c, ci) => {
+    const sig = permutation?.significant?.[ci] ?? false
+    const members = c.members
+    if (members.length === 0) return
+
+    // Compute per-cluster z-scores: (read_count - mean) / std
+    const counts = members.map(m => m.totalReads || 0)
+    const mean = counts.reduce((a, b) => a + b, 0) / counts.length
+    const variance = counts.reduce((s, v) => s + (v - mean) ** 2, 0) / Math.max(counts.length, 1)
+    const std = Math.sqrt(variance) || 1  // avoid div-by-zero
+
+    members.forEach((m) => {
+      const rc = m.totalReads || 0
+      const z = (rc - mean) / std
+      rows.push([
+        m.sequence,
+        String(c.id),
+        String(rc),
+        z.toFixed(4),
+        sig ? '1' : '0',
+      ])
+    })
+  })
+
+  const csvContent = [
+    headers.join(','),
+    ...rows.map(row => row.map(v =>
+      v.includes(',') || v.includes('"') || v.includes('\n')
+        ? `"${v.replace(/"/g, '""')}"`
+        : v
+    ).join(',')),
+  ].join('\n')
+
+  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `cluster_members_${data.length}clusters.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 interface ClusterMeta {
   method: string
   silhouetteScore: number
@@ -159,7 +210,7 @@ interface ClusterPanelProps {
     significant: boolean[]
     cluster_sizes: number[]
     threshold: number
-  }
+  } | null
 }
 
 /** Count how many G4RNA Screener scores pass their thresholds */
@@ -818,6 +869,7 @@ export function ClusterPanel({
   onRunCluster,
   onGoToEnrichment,
   clusterMeta,
+  permutation,
 }: ClusterPanelProps) {
   const [filter, setFilter] = useState<FilterCategory>('all')
 
@@ -936,6 +988,15 @@ export function ClusterPanel({
               >
                 <Download size={15} />
                 JSON (Full)
+              </button>
+              <button
+                onClick={() => exportMembersCSV(data, permutation)}
+                className="flex items-center font-medium rounded-lg border border-border/50 hover:bg-muted/50 transition-colors cursor-pointer"
+                style={{ padding: '8px 16px', gap: 6, fontSize: 'var(--font-size-small)', background: 'var(--glass-bg)', backdropFilter: 'blur(8px)' }}
+                title="Export per-member CSV (sequence, cluster, read_count, z_score, significant) — for downstream cluster-level graph"
+              >
+                <FileSpreadsheet size={15} />
+                Members CSV
               </button>
             </div>
           </div>

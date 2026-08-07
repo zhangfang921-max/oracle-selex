@@ -11,8 +11,11 @@ import {
   CartesianGrid,
   ReferenceLine,
 } from 'recharts'
-import { Activity, FlaskConical, Loader2 } from 'lucide-react'
+import { Activity, FlaskConical, Loader2, Camera, FileSpreadsheet } from 'lucide-react'
 import type { SequenceCluster } from '@/types/analysis'
+import { ChartLayout } from '@/config/chartLayout'
+import { downloadCSV } from '@/lib/export-csv'
+import { downloadPanelAsPNG } from '@/lib/svg-export'
 
 interface PermutationData {
   p_values: number[]
@@ -210,140 +213,230 @@ function SilhouetteBarPanel({ clusterIds, clusterSizes, avgScores, globalAvg }: 
 }
 
 /* ─── Permutation null distribution box plot ────────────────────── */
-function PermNullBoxPanel({ permutation }: { permutation: PermutationData }) {
-  const nd = permutation.null_distributions
-  const obs = permutation.observed_compactness
-  if (!nd || !obs || nd.length === 0) return null
+function PermNullBoxPanel({ permutation, maxClusters }: { permutation: PermutationData; maxClusters?: number }) {
+  const nd0 = permutation.null_distributions
+  const obs0 = permutation.observed_compactness
+  if (!nd0 || !obs0 || nd0.length === 0) return null
 
-  const width = 520; const h = 220
-  const ml = 56; const mr = 16; const mt = 16; const mb = 40
+  const limit = (maxClusters && maxClusters > 0) ? Math.min(maxClusters, nd0.length) : nd0.length
+  const nd = nd0.slice(0, limit)
+  const obs = obs0.slice(0, limit)
+  const pvals = permutation.p_values.slice(0, limit)
+  const sigs = permutation.significant.slice(0, limit)
+  const sizes = permutation.cluster_sizes.slice(0, limit)
+
+  const width = 760; const h = 240
+  const ml = 50; const mr = 12; const mt = 20; const mb = 31
   const pw = width - ml - mr; const ph = h - mt - mb
 
-  // Find global range across all null distributions
-  const allVals = nd.flat().concat(obs)
-  const gMin = Math.min(...allVals); const gMax = Math.max(...allVals)
-  const pad = (gMax - gMin) * 0.1 || 0.05
-  const yMin = gMin - pad; const yMax = gMax + pad
+  const yMin = 0; const yMax = 1.2
   const yScale = (v: number) => mt + ph - ((v - yMin) / (yMax - yMin)) * ph
 
   const nClusters = nd.length
-  const clusterIds = permutation.cluster_sizes.map((_, i) => i + 1)
-  const slotW = Math.min(70, pw / Math.max(nClusters, 1))
+  const slotW = Math.min(64, pw / Math.max(nClusters, 1))
   const totalW = slotW * nClusters
   const offX = ml + (pw - totalW) / 2
-  const boxW = slotW * 0.45
+  const boxW = slotW * 0.5
+
+  const globalObsMean = obs.filter((_, i) => nd[i] && nd[i].length > 0).reduce((a, b) => a + b, 0) /
+    Math.max(1, obs.filter((_, i) => nd[i] && nd[i].length > 0).length)
+
+  const sigStar = (pv: number) => pv < 0.001 ? '***' : pv < 0.01 ? '**' : pv < 0.05 ? '*' : ''
+  const boxColor = 'oklch(0.55 0.12 250)'
+
+  const seededRandom = (seed: number) => {
+    let s = seed
+    return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 0xffffffff }
+  }
 
   return (
-    <div className="border border-border rounded-xl bg-card overflow-hidden">
-      <div className="border-b border-border" style={{ padding: '10px 16px' }}>
-        <span className="text-sm font-semibold">Permutation Test: Null Distributions</span>
+    <div id="perm-null-panel" className="border border-border rounded-xl bg-card overflow-hidden">
+      <div className="flex items-center justify-between border-b border-border" style={{ padding: '8px 16px' }}>
+        <span className="text-xs font-semibold">C. Permutation Test: Null Distributions</span>
+        <div className="flex items-center" style={{ gap: 4 }}>
+          <button title="Save as PNG"
+            onClick={() => {
+              // Tight-cropped PNG export for permutation panel
+              const svgEl = document.getElementById('perm-null-box-svg') as SVGSVGElement | null
+              if (!svgEl) return
+              const clone = svgEl.cloneNode(true) as SVGSVGElement
+              // Attach to DOM for getComputedStyle
+              clone.style.cssText = 'position:fixed;left:0;top:0;opacity:0.01;pointer-events:none;z-index:99999'
+              document.body.appendChild(clone)
+              // Inline all computed styles
+              const allEls = clone.querySelectorAll('*')
+              allEls.forEach((el) => {
+                const e = el as SVGElement & HTMLElement
+                const cs = window.getComputedStyle(e)
+                if (!cs) return
+                for (const attr of ['fill', 'stroke', 'font-size', 'font-family', 'font-weight', 'text-anchor']) {
+                  const v = cs.getPropertyValue(attr)
+                  if (v && v !== 'rgba(0, 0, 0, 0)' && !v.includes('var(') && !v.includes('oklch')) e.setAttribute(attr, v)
+                }
+              })
+              document.body.removeChild(clone)
+              clone.style.cssText = ''
+              // Tight crop: include axis labels (Y title at x=20, X labels at y=231)
+              const vw = 760, vh = 240
+              const cropL = 12, cropR = 12, cropT = 0, cropB = 15
+              const cw = vw - cropL - cropR, ch = vh - cropT - cropB
+              // Build output SVG with cropped viewBox
+              const svgNS = 'http://www.w3.org/2000/svg'
+              const outSvg = document.createElementNS(svgNS, 'svg')
+              outSvg.setAttribute('xmlns', svgNS)
+              outSvg.setAttribute('width', String(cw * 2))
+              outSvg.setAttribute('height', String(ch * 2))
+              outSvg.setAttribute('viewBox', `${cropL} ${cropT} ${cw} ${ch}`)
+              // White background
+              const bg = document.createElementNS(svgNS, 'rect')
+              bg.setAttribute('width', String(vw)); bg.setAttribute('height', String(vh))
+              bg.setAttribute('fill', '#ffffff')
+              outSvg.appendChild(bg)
+              while (clone.firstChild) outSvg.appendChild(clone.firstChild)
+              const svgStr = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(outSvg)
+              const url = URL.createObjectURL(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }))
+              const img = new Image()
+              img.onload = () => {
+                const canvas = document.createElement('canvas')
+                canvas.width = cw * 2; canvas.height = ch * 2
+                const ctx = canvas.getContext('2d')!
+                ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
+                ctx.drawImage(img, 0, 0)
+                canvas.toBlob(blob => {
+                  if (!blob) return
+                  const purl = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  a.href = purl; a.download = 'permutation_test.png'
+                  document.body.appendChild(a); a.click(); document.body.removeChild(a)
+                  URL.revokeObjectURL(purl)
+                }, 'image/png')
+                URL.revokeObjectURL(url)
+              }
+              img.src = url
+            }}
+            className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+            style={{ padding: '4px 8px' }}>
+            <Camera size={13} />
+          </button>
+          <button title="Download CSV"
+            onClick={() => {
+              const hdrs = ['cluster', 'p_value', 'significant', 'observed_compactness', 'null_values'];
+              const rows = nd0.slice(0, limit).map((nullDist, i) => [
+                String(i + 1),
+                (permutation.p_values[i] ?? 0).toExponential(3),
+                String(permutation.significant[i] ?? false),
+                (obs[i] ?? 0).toFixed(6),
+                nullDist.join(';')
+              ]);
+              downloadCSV('permutation_test.csv', hdrs, rows);
+            }}
+            className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+            style={{ padding: '4px 8px' }}>
+            <FileSpreadsheet size={13} />
+          </button>
+        </div>
       </div>
-      <div style={{ padding: '8px 12px' }}>
-        <svg width={width} height={h} style={{ display: 'block', margin: '0 auto', maxWidth: '100%' }}>
-          {/* grid */}
-          <line x1={ml} y1={yScale(yMin)} x2={ml + pw} y2={yScale(yMin)} stroke="var(--border)" strokeDasharray="3 3" opacity={0.4} />
-          <line x1={ml} y1={yScale(yMax)} x2={ml + pw} y2={yScale(yMax)} stroke="var(--border)" strokeDasharray="3 3" opacity={0.4} />
-          {clusterIds.map((cid, i) => {
+      <div style={{ padding: '8px 20px 2px', position: 'relative' }}>
+        <div style={{ width: '100%', aspectRatio: '4/1' }}>
+        <svg id="perm-null-box-svg" className="recharts-surface" viewBox={`0 0 ${width} ${h}`} preserveAspectRatio="xMidYMid meet" style={{ display: 'block', width: '100%', height: '100%' }}>
+          {/* Axes */}
+          <line x1={ml} y1={mt} x2={ml} y2={mt + ph} stroke="#1a1a1a" strokeWidth={1} />
+          <line x1={ml} y1={mt + ph} x2={ml + pw} y2={mt + ph} stroke="#1a1a1a" strokeWidth={1} />
+          {/* Y-axis label */}
+          <text x={20} y={mt + ph / 2} textAnchor="middle" transform={`rotate(-90 20 ${mt + ph / 2})`}
+            fontSize={13} fontWeight={600} fill="#1a1a1a" fontFamily="system-ui, sans-serif">
+            Within-cluster cosine similarity
+          </text>
+          {/* Y ticks */}
+          {[0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2].map((val) => (
+            <g key={`yt-${val}`}>
+              <line x1={ml - 4} y1={yScale(val)} x2={ml} y2={yScale(val)} stroke="#1a1a1a" strokeWidth={1} />
+              <text x={ml - 6} y={yScale(val) + 4} textAnchor="end" fontSize={11} fontWeight={600} fill="#1a1a1a" fontFamily="system-ui, sans-serif">
+                {val.toFixed(1)}
+              </text>
+            </g>
+          ))}
+          {/* Global mean reference (dashed) */}
+          <line x1={ml} y1={yScale(globalObsMean)} x2={ml + pw} y2={yScale(globalObsMean)}
+            stroke="#1a1a1a" strokeDasharray="6 4" strokeWidth={0.8} opacity={0.25} />
+
+          {Array.from({ length: nClusters }, (_, i) => i).map(i => {
             if (!nd[i] || nd[i].length === 0) return null
             const st = boxStats(nd[i])
             const cx = offX + slotW * i + slotW / 2
-            const color = getClusterColor(cid)
+            const sig = sigs[i]
+            const fillOp = sig ? 0.18 : 0.06
             const y0 = yScale(st.max); const y1 = yScale(st.q3)
             const yMed = yScale(st.median); const yq1 = yScale(st.q1); const yMinP = yScale(st.min)
             const obsY = yScale(obs[i])
-            const pv = permutation.p_values[i]
-            const sig = permutation.significant[i]
+
+            // Scatter dots
+            const rng = seededRandom(i * 137 + 42)
+            const scatterDots: { x: number; y: number }[] = []
+            const maxDots = 200
+            const step = Math.max(1, Math.floor(nd[i].length / maxDots))
+            for (let j = 0; j < nd[i].length; j += step) {
+              scatterDots.push({ x: cx + (rng() - 0.5) * boxW * 0.8, y: yScale(nd[i][j]) })
+            }
 
             return (
-              <g key={`null-${cid}`}>
-                {/* whiskers */}
-                <line x1={cx} y1={y0} x2={cx} y2={y1} stroke={color} strokeWidth={0.8} opacity={0.5} />
-                <line x1={cx} y1={yq1} x2={cx} y2={yMinP} stroke={color} strokeWidth={0.8} opacity={0.5} />
-                {/* box */}
-                <rect x={cx - boxW / 2} y={y1} width={boxW} height={Math.max(1, yq1 - y1)} fill={color} fillOpacity={0.15} stroke={color} strokeWidth={1} />
-                {/* median */}
-                <line x1={cx - boxW / 2} y1={yMed} x2={cx + boxW / 2} y2={yMed} stroke={color} strokeWidth={1.2} />
-                {/* observed marker */}
-                <line x1={cx - boxW * 0.6} y1={obsY} x2={cx + boxW * 0.6} y2={obsY} stroke={sig ? 'oklch(0.65 0.22 25)' : 'oklch(0.5 0.1 260)'} strokeWidth={2.5} />
-                <circle cx={cx} cy={obsY} r={4} fill={sig ? 'oklch(0.65 0.22 25)' : 'oklch(0.5 0.1 260)'} />
-                {/* p-value label */}
-                <text x={cx} y={y0 - 6} textAnchor="middle" style={{ fontSize: 9, fill: sig ? 'oklch(0.65 0.22 25)' : 'var(--muted-foreground)', fontWeight: sig ? 700 : 400 }}>
-                  {formatPValueShort(pv, permutation.nPermutations || 1000)}
+              <g key={`n-${i}`}>
+                {scatterDots.map((dot, di) => (
+                  <circle key={`sd-${di}`} cx={dot.x} cy={dot.y} r={1.2} fill={boxColor} opacity={0.12} />
+                ))}
+                {/* Whiskers — unified strokeWidth */}
+                <line x1={cx} y1={y0} x2={cx} y2={y1} stroke={boxColor} strokeWidth={1} opacity={sig ? 0.5 : 0.25} />
+                <line x1={cx} y1={yq1} x2={cx} y2={yMinP} stroke={boxColor} strokeWidth={1} opacity={sig ? 0.5 : 0.25} />
+                {/* Box — unified strokeWidth */}
+                <rect x={cx - boxW / 2} y={y1} width={boxW} height={Math.max(1.5, yq1 - y1)}
+                  fill={boxColor} fillOpacity={fillOp} stroke={boxColor} strokeWidth={1} rx={1} />
+                {/* Median */}
+                <line x1={cx - boxW / 2} y1={yMed} x2={cx + boxW / 2} y2={yMed}
+                  stroke={boxColor} strokeWidth={1.2} opacity={sig ? 1 : 0.5} />
+                {/* Observed marker */}
+                <line x1={cx - boxW * 0.55} y1={obsY} x2={cx + boxW * 0.55} y2={obsY}
+                  stroke={sig ? '#dc2626' : '#9ca3af'} strokeWidth={2.2} />
+                <circle cx={cx} cy={obsY} r={3.5}
+                  fill={sig ? '#dc2626' : '#9ca3af'} opacity={sig ? 0.95 : 0.6} />
+                {sig && (
+                  <text x={cx} y={y0 - 7} textAnchor="middle" fontSize={9} fontWeight={700} fill="#dc2626">
+                    {sigStar(pvals[i])}
+                  </text>
+                )}
+                <text x={cx} y={mt + ph + 12} textAnchor="middle"
+                  style={{ fontSize: '11px', fontWeight: 600, fill: sig ? '#1a1a1a' : '#9ca3af', fontFamily: 'system-ui, sans-serif' }}>
+                  #{i + 1}
                 </text>
-                {/* cluster label */}
-                <text x={cx} y={mt + ph + 16} textAnchor="middle" style={{ fontSize: 11, fontWeight: 600, fill: '#1a1a1a' }}>
-                  #{cid}
-                </text>
-                <text x={cx} y={mt + ph + 29} textAnchor="middle" style={{ fontSize: 9, fill: '#1a1a1a', opacity: 0.7 }}>
-                  ({permutation.cluster_sizes[i]})
+                <text x={cx} y={mt + ph + 22} textAnchor="middle"
+                  style={{ fontSize: '11px', fill: '#888', fontFamily: 'system-ui, sans-serif' }}>
+                  ({sizes[i]})
                 </text>
               </g>
             )
           })}
-          {/* legend */}
-          <g transform={`translate(${ml}, ${mt + ph + 4})`}>
-            <line x1={0} y1={0} x2={20} y2={0} stroke="oklch(0.65 0.22 25)" strokeWidth={2} />
-            <text x={24} y={4} style={{ fontSize: 9, fill: '#1a1a1a' }}>observed compactness</text>
-            <rect x={120} y={-3} width={14} height={6} fill="oklch(0.55 0.18 260)" fillOpacity={0.3} stroke="oklch(0.55 0.18 260)" strokeWidth={0.5} rx={1} />
-            <text x={138} y={4} style={{ fontSize: 9, fill: '#1a1a1a' }}>null distribution (median ± IQR)</text>
+          {/* In-chart legend — horizontal row, right-aligned */}
+          <g transform={`translate(${width - 320}, 2)`}>
+            <rect x={0} y={0} width={310} height={20} fill="rgba(255,255,255,0.85)" rx={4} />
+            <line x1={6} y1={10} x2={18} y2={10} stroke="#dc2626" strokeWidth={2} />
+            <text x={22} y={14} style={{ fontSize: '11px', fontWeight: 600, fill: '#1a1a1a', fontFamily: 'system-ui, sans-serif' }}>observed</text>
+            <rect x={82} y={5} width={14} height={8} fill={boxColor} fillOpacity={0.2} stroke={boxColor} strokeWidth={0.5} rx={1} />
+            <text x={100} y={14} style={{ fontSize: '11px', fontWeight: 600, fill: '#1a1a1a', fontFamily: 'system-ui, sans-serif' }}>null (IQR)</text>
+            <line x1={169} y1={10} x2={181} y2={10} stroke="#1a1a1a" strokeDasharray="6 4" strokeWidth={0.8} opacity={0.25} />
+            <text x={185} y={14} style={{ fontSize: '11px', fontWeight: 600, fill: '#1a1a1a', fontFamily: 'system-ui, sans-serif' }}>global mean</text>
           </g>
         </svg>
+        </div>
+      </div>
+      <div className="rounded-lg border border-border/50 bg-muted/5" style={{ padding: '10px 14px', marginTop: 4 }}>
+        <p className="text-xs font-semibold" style={{ marginBottom: 4 }}>
+          <strong>C.</strong> Permutation test (1,000 random cluster reassignments). Dots = subsampled null distribution (~200/cluster); box = IQR with median; red marker = observed; dashed line = global mean. ★★★ p&lt;0.001, ★★ p&lt;0.01, ★ p&lt;0.05.
+        </p>
       </div>
     </div>
   )
 }
-
 /* ── Main component ──────────────────────────────────────────────── */
-export function QualityDashboard({ silhouetteScore, quality, permutation, data, featureMode }: QualityDashboardProps) {
-  const [clusterSilData, setClusterSilData] = useState<{ clusterId: number; scores: number[]; avgScore: number; size: number }[]>([])
-  const [silLoading, setSilLoading] = useState(false)
-
-  useEffect(() => {
-    if (!data || data.length < 2) return
-    setSilLoading(true)
-    const seqs: string[] = []
-    const cids: number[] = []
-    data.forEach((c) => {
-      c.members.forEach((m) => { seqs.push(m.sequence); cids.push(c.id) })
-      if (c.members.length === 0) { seqs.push(c.representative); cids.push(c.id) }
-    })
-    fetch('/api/analysis/silhouette', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sequences: seqs, clusterIds: cids, ...(featureMode ? { featureMode } : {}) }),
-    })
-      .then(r => r.json())
-      .then(res => {
-        if (res.success && res.data) {
-          setClusterSilData(res.data.map((d: any) => ({
-            clusterId: d.clusterId,
-            scores: d.scores || [],
-            avgScore: d.avgScore,
-            size: d.size,
-          })))
-        }
-      })
-      .catch(() => {})
-      .finally(() => setSilLoading(false))
-  }, [data])
-
-  const scatterData = useMemo<ScatterPoint[]>(() => {
-    if (!permutation || clusterSilData.length === 0) return []
-    return permutation.p_values.map((p, i) => {
-      const sil = clusterSilData[i]
-      return {
-        cluster: `#${i + 1}`,
-        silhouette: sil ? sil.avgScore : 0,
-        negLogP: -Math.log10(Math.max(p, 1e-10)),
-        pValue: p,
-        size: permutation.cluster_sizes[i] || 1,
-        significant: permutation.significant[i],
-      }
-    })
-  }, [permutation, clusterSilData])
-
-  const sigCount = permutation ? permutation.significant.filter(Boolean).length : 0
-  const totalClusters = permutation ? permutation.significant.length : 0
+export function QualityDashboard({ silhouetteScore, quality, permutation, data, featureMode, algorithmResults, rightPanel, maxVisibleClusters }: QualityDashboardProps) {
 
   return (
     <div style={{ marginBottom: 20 }}>
@@ -358,67 +451,144 @@ export function QualityDashboard({ silhouetteScore, quality, permutation, data, 
         )}
       </div>
 
-      {/* Scatter plot: silhouette × significance */}
-      {scatterData.length > 0 && (
-        <div className="border border-border rounded-xl bg-card overflow-hidden" style={{ marginBottom: 12 }}>
-          <div className="flex items-center justify-between border-b border-border" style={{ padding: '12px 20px' }}>
-            <div className="flex items-center" style={{ gap: 8 }}>
-              <Activity size={14} className="text-primary" />
-              <span className="text-sm font-semibold">Cluster Quality: Silhouette × Significance</span>
+      {/* Row 1: Panel A (Algorithm Selection) + rightPanel (t-SNE Map) side-by-side, both 4:3 */}
+      {algorithmResults && algorithmResults.length > 0 && permutation && (() => {
+        const byMethod: Record<string, { K: number; silhouette: number }[]> = {}
+        algorithmResults.forEach(r => {
+          if (!byMethod[r.method]) byMethod[r.method] = []
+          byMethod[r.method].push({ K: r.K, silhouette: r.silhouette })
+        })
+        const methods = [...new Set(algorithmResults.map(r => r.method))]
+        const COLORS: Record<string, string> = {
+          hierarchical: 'oklch(0.55 0.20 265)', hierarchical_ward: 'oklch(0.55 0.20 290)',
+          kmeans: 'oklch(0.55 0.20 25)', gmm: 'oklch(0.55 0.20 145)',
+          spectral: 'oklch(0.55 0.20 85)', dbscan: 'oklch(0.55 0.18 340)', hdbscan: 'oklch(0.55 0.18 10)',
+        }
+        const fullScanMethods = methods.filter(m => (byMethod[m]?.length || 0) >= 6)
+        const sparseMethods = methods.filter(m => (byMethod[m]?.length || 0) < 6)
+        const algoScatterData: Record<string, { K: number; silhouette: number }[]> = {}
+        for (const [m, pts] of Object.entries(byMethod)) { algoScatterData[m] = pts.sort((a, b) => a.K - b.K) }
+        let bestPoint: { K: number; silhouette: number; method: string } | null = null
+        algorithmResults.forEach(r => { if (!bestPoint || r.silhouette > bestPoint.silhouette) bestPoint = { K: r.K, silhouette: r.silhouette, method: r.method } })
+        const allSil = algorithmResults.map(r => r.silhouette).filter(v => isFinite(v))
+        const silMax = Math.max(0.3, ...allSil)
+
+        const panelB = (
+        <div id="algo-select-panel" className="border border-border rounded-xl bg-card overflow-hidden" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          <div className="flex items-center justify-between border-b border-border" style={{ padding: '8px 16px' }}>
+            <span className="text-xs font-semibold">B. Algorithm Selection</span>
+            <div className="flex items-center" style={{ gap: 4 }}>
+              <button title="Save as SVG"
+                onClick={() => {
+                  const panel = document.getElementById('algo-select-panel')
+                  if (panel) downloadPanelAsPNG(panel, 'algorithm_selection')
+                }}
+                className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+                style={{ padding: '4px 8px' }}>
+                <Camera size={13} />
+              </button>
+              <button title="Download CSV"
+                onClick={() => {
+                  const hdrs = ['method', 'K', 'silhouette']
+                  const rows = algorithmResults.map(r => [r.method, String(r.K), r.silhouette.toFixed(4)])
+                  downloadCSV('algorithm_selection.csv', hdrs, rows)
+                }}
+                className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+                style={{ padding: '4px 8px' }}>
+                <FileSpreadsheet size={13} />
+              </button>
             </div>
-            {silLoading && <Loader2 size={14} className="animate-spin text-muted-foreground" />}
-            <span className="text-xs text-muted-foreground">
-              ● = p&lt;{permutation?.threshold || 0.05} · bubble size = members · {totalClusters} clusters
-            </span>
           </div>
-          <div style={{ padding: '16px 20px' }}>
-            <div style={{ width: '100%', height: 320 }}>
+          <div style={{ padding: '8px 20px 12px', position: 'relative', flex: 1 }}>
+            <div style={{ width: '100%', aspectRatio: '3/2' }}>
               <ResponsiveContainer width="100%" height="100%">
-                <ScatterChart margin={{ top: 20, right: 50, bottom: 40, left: 40 }}>
-                  <CartesianGrid strokeDasharray="2 4" stroke="var(--border)" opacity={0.4} />
-                  <XAxis type="number" dataKey="silhouette" domain={[-0.1, 1]}
-                    tick={{ fontSize: 12, fill: '#1a1a1a' }}
-                    label={{ value: 'Per-cluster Silhouette Score', position: 'bottom', offset: 16, style: { fontSize: 13, fontWeight: 600, fill: 'var(--foreground)' } }} />
-                  <YAxis type="number" dataKey="negLogP"
-                    tick={{ fontSize: 12, fill: '#1a1a1a' }}
-                    label={{ value: '-log₁₀(p-value)', angle: -90, position: 'center', offset: -55, style: { fontSize: 13, fontWeight: 600, fill: 'var(--foreground)' } }} />
-                  <ZAxis type="number" dataKey="size" range={[60, 500]} name="Members" />
-                  <ReferenceLine x={0.5} stroke="oklch(0.65 0.18 155 / 0.4)" strokeDasharray="4 4"
-                    label={{ value: 'strong', position: 'top', style: { fontSize: 10, fill: 'oklch(0.65 0.18 155)' } }} />
-                  <ReferenceLine x={0.25} stroke="oklch(0.55 0.18 260 / 0.4)" strokeDasharray="4 4"
-                    label={{ value: 'moderate', position: 'top', style: { fontSize: 10, fill: 'oklch(0.55 0.18 260)' } }} />
-                  <ReferenceLine y={-Math.log10(permutation?.threshold || 0.05)}
-                    stroke="oklch(0.68 0.20 75)" strokeDasharray="4 4"
-                    label={{ value: `p=${permutation?.threshold || 0.05}`, position: 'right', style: { fontSize: 11, fill: '#1a1a1a' } }} />
-                  <Tooltip content={({ payload }) => {
-                    if (!payload || payload.length === 0) return null
-                    const d: ScatterPoint = payload[0]?.payload
-                    if (!d) return null
-                    return (
-                      <div className="bg-background border border-border rounded-lg shadow-md" style={{ padding: '8px 12px', fontSize: 11 }}>
-                        <p className="font-semibold">Cluster {d.cluster}</p>
-                        <p>Silhouette: {d.silhouette.toFixed(3)} ({qualityLabel(d.silhouette)})</p>
-                        <p>{formatPValue(d.pValue, permutation?.nPermutations || 1000)}</p>
-                        <p>{d.size} sequence{d.size !== 1 ? 's' : ''}</p>
-                        <p className={d.significant ? 'text-emerald-600 font-semibold' : 'text-muted-foreground'}>
-                          {d.significant ? 'Significant ✓' : 'Not significant'}
-                        </p>
-                      </div>
-                    )
-                  }} />
-                  <Scatter data={scatterData} isAnimationActive={false}>
-                    {scatterData.map((entry, idx) => (
-                      <Cell key={idx}
-                        fill={entry.significant ? 'oklch(0.65 0.18 155)' : 'oklch(0.6 0.03 260)'}
-                        fillOpacity={entry.significant ? 0.85 : 0.5}
-                        stroke="rgba(255,255,255,0.4)" strokeWidth={0.8} />
-                    ))}
-                  </Scatter>
+                <ScatterChart margin={ChartLayout.algorithmSelection.margin}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+                  <XAxis type="number" dataKey="K" tick={{ fontSize: 14, fill: '#1a1a1a', fontFamily: 'system-ui, sans-serif', fontWeight: 600 }} stroke="#1a1a1a" strokeWidth={1}
+                    domain={[0, 30]} ticks={[0,5,10,15,20,25,30]} allowDecimals={false}
+                    label={{ value: 'K (Number of Clusters)', position: 'bottom', offset: 2, style: { fontSize: 16, fontWeight: 600, fill: '#1a1a1a', fontFamily: 'system-ui, sans-serif' } }} />
+                  <YAxis domain={[0, 0.4]} ticks={[0, 0.1, 0.2, 0.3, 0.4]} tick={{ fontSize: 14, fill: '#1a1a1a', fontFamily: 'system-ui, sans-serif', fontWeight: 600 }} stroke="#1a1a1a" strokeWidth={1}
+                    label={{
+                      content: ({ viewBox }: any) => {
+                        const { x, y, height } = viewBox || { x: 0, y: 0, height: 0 }
+                        return (
+                          <text x={x - ChartLayout.algorithmSelection.yLabelDx} y={y + height / 2} textAnchor="middle"
+                            transform={`rotate(-90, ${x - ChartLayout.algorithmSelection.yLabelDx}, ${y + height / 2})`}
+                            fontSize={16} fontWeight={600} fill="#1a1a1a" fontFamily="system-ui, sans-serif">
+                            Silhouette Score
+                          </text>
+                        )
+                      }
+                    }} />
+                  <Tooltip contentStyle={{ fontSize: 12 }} formatter={(val: number) => val.toFixed(4)} />
+                  {fullScanMethods.map(m => (
+                    <Scatter key={m} name={m} data={algoScatterData[m]} dataKey="silhouette"
+                      fill={COLORS[m] || '#888'} line={{ stroke: COLORS[m] || '#888', strokeWidth: 1.5, strokeDasharray: '4 3' }}
+                      shape={(props: any) => <circle cx={props.cx} cy={props.cy} r={5} fill={props.fill} opacity={0.85} />} />
+                  ))}
+                  {sparseMethods.map(m => (
+                    <Scatter key={m} name={m} data={algoScatterData[m]} dataKey="silhouette" fill={COLORS[m] || '#888'}
+                      shape={(props: any) => <polygon points={`${props.cx},${props.cy - 7} ${props.cx + 6},${props.cy} ${props.cx},${props.cy + 7} ${props.cx - 6},${props.cy}`} fill={props.fill} opacity={0.85} />} />
+                  ))}
+                  {bestPoint && (
+                    <Scatter name="Best" data={[bestPoint]} dataKey="silhouette" fill="#dc2626"
+                      shape={(props: any) => {
+                        const r1 = 9, r2 = 4; const pts: string[] = []
+                        for (let i = 0; i < 5; i++) {
+                          const a1 = (Math.PI / 2) * -1 + (2 * Math.PI * i) / 5, a2 = a1 + Math.PI / 5
+                          pts.push(`${props.cx + r1 * Math.cos(a1)},${props.cy + r1 * Math.sin(a1)}`)
+                          pts.push(`${props.cx + r2 * Math.cos(a2)},${props.cy + r2 * Math.sin(a2)}`)
+                        }
+                        return <polygon points={pts.join(' ')} fill="#dc2626" opacity={0.95} stroke="#991b1b" strokeWidth={0.8} />
+                      }} />
+                  )}
+                  <ReferenceLine y={0} stroke="oklch(0.5 0 0 / 0.18)" />
                 </ScatterChart>
               </ResponsiveContainer>
+
+            {/* Legend — horizontal wrap, fontSize 14, left 150 */}
+            <div data-legend="panel-b" style={{ position: 'absolute', top: 8, left: 150, maxWidth: 'calc(100% - 108px)', display: 'flex', flexWrap: 'wrap', gap: '1px 6px', pointerEvents: 'none' }}>
+              {methods.map(m => (
+                <span key={m} style={{ display: 'inline-flex', alignItems: 'center', gap: 1, fontSize: 14, fontWeight: 600, color: '#1a1a1a', background: 'rgba(255,255,255,0.2)', padding: '0px 3px', borderRadius: 3 }}>
+                  <span style={{ width: 7, height: 7, background: COLORS[m] || '#888', borderRadius: '50%' }} />{m}
+                </span>
+              ))}
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 1, fontSize: 14, fontWeight: 600, color: '#1a1a1a', background: 'rgba(255,255,255,0.2)', padding: '0px 3px', borderRadius: 3 }}>
+                <span style={{ color: '#555' }}>●</span> full
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 1, fontSize: 14, fontWeight: 600, color: '#1a1a1a', background: 'rgba(255,255,255,0.2)', padding: '0px 3px', borderRadius: 3 }}>
+                <span style={{ color: '#555' }}>◆</span> emergent
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 1, fontSize: 14, fontWeight: 600, color: '#dc2626', background: 'rgba(255,255,255,0.2)', padding: '0px 3px', borderRadius: 3 }}>
+                ★ Best
+              </span>
+            </div>
+            </div>
+            {/* Caption */}
+            <div className="rounded-lg border border-border/50 bg-muted/5" style={{ padding: '10px 14px', marginTop: 4 }}>
+              <p className="text-xs font-semibold" style={{ marginBottom: 4 }}>
+                <strong>B.</strong> Algorithm selection by silhouette score. Seven algorithms (5 full K-scan ● + 2 non-parametric ◆) evaluated across K = 0–30. Best result marked ★.
+              </p>
             </div>
           </div>
         </div>
+        )
+
+        return (
+        <div style={{ display: 'flex', gap: 16, marginBottom: 12, alignItems: 'stretch' }}>
+          {rightPanel && (
+            <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+              {rightPanel}
+            </div>
+          )}
+          {panelB}
+        </div>
+        )
+      })()}
+
+      {/* Permutation Test: Null Distributions */}
+      {permutation && permutation.null_distributions && permutation.null_distributions.length > 0 && (
+        <PermNullBoxPanel permutation={permutation} maxClusters={maxVisibleClusters} />
       )}
 
     </div>

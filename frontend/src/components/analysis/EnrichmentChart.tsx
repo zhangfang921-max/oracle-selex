@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { ChartLayout } from '@/config/chartLayout'
 import {
   LineChart,
   Line,
@@ -57,7 +58,7 @@ export function EnrichmentChart({ data, topN = 10 }: EnrichmentChartProps) {
         </h4>
         <div style={{ width: '100%', height: 300 }}>
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 5, right: 10, bottom: 5, left: 10 }}>
+            <LineChart data={chartData} margin={ChartLayout.enrichmentLine.margin}>
               <XAxis dataKey="round" tick={{ fontSize: 12 }} />
               <YAxis
                 tick={{ fontSize: 11 }}

@@ -1,4 +1,5 @@
 import { Search, Loader2, TrendingUp, ArrowRight } from 'lucide-react'
+import { ChartLayout } from '@/config/chartLayout'
 import { Button } from '@/components/ui/button'
 import { FadeIn, Stagger } from '@/components/MotionPrimitives'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
@@ -125,7 +126,7 @@ export function MotifPanel({ data, isLoading, hasEnrichment, onRunMotifs, onGoTo
             </p>
             <div style={{ width: '100%', height: 260 }}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 5, right: 5, bottom: 40, left: 5 }}>
+                <BarChart data={chartData} margin={ChartLayout.motif.margin}>
                   <XAxis
                     dataKey="name"
                     tick={{ fontSize: 10, fontFamily: 'var(--font-family-mono)' }}

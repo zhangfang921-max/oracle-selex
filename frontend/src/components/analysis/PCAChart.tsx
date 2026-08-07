@@ -12,8 +12,9 @@ import {
 import { Download, Loader2, MapPin, Settings2, FileSpreadsheet } from 'lucide-react'
 import { downloadChartPanel } from '@/lib/svg-export'
 import { downloadCSV } from '@/lib/export-csv'
-import { getClusterColor, getClusterShape, type ClusterShape } from '@/lib/cluster-colors'
+import { getClusterColor } from '@/lib/cluster-colors'
 import type { SequenceCluster } from '@/types/analysis'
+import { ChartLayout } from '@/config/chartLayout'
 
 interface PCAPoint {
   x: number
@@ -28,46 +29,24 @@ interface PCAChartProps {
   data: SequenceCluster[]
   maxVisibleClusters?: number
   featureMode?: string
-  shapeMode?: 'auto' | 'circle'
+  dotSize?: number
+  onDotSizeChange?: (v: number) => void
 }
 
 // Custom dot renderer — size scales with count (overlapping points merged)
 function CustomDot(props: any) {
-  const { cx, cy, payload, dotSize, maxCount, shapeMode } = props
+  const { cx, cy, payload, dotSize, maxCount } = props
   if (cx === undefined || cy === undefined) return null
-  const color = getClusterColor(payload.clusterId)
-  const shape: ClusterShape = shapeMode === 'circle' ? 'circle' : getClusterShape(payload.clusterId)
+  const color = payload.clusterId <= 5 ? getClusterColor(payload.clusterId) : '#aaa'
   const baseR = dotSize || 7
   const count = payload.readCount || payload.count || 1
+  // Area ∝ count: radius = baseR * √(fraction) with floor at 0.55× and ceiling at 1.7×
   const sf = Math.sqrt(count / Math.max(maxCount || count, 1))
   const r = baseR * Math.max(0.30, Math.min(3.2, 0.35 + sf * 2.85))
   const op = 0.92
   const sw = 1.2
   const strokeColor = 'rgba(255,255,255,0.6)'
-
-  if (shape === 'circle') {
-    return <circle cx={cx} cy={cy} r={r} fill={color} fillOpacity={op} stroke={strokeColor} strokeWidth={sw} />
-  }
-  if (shape === 'square') {
-    const s = r * 1.65
-    return <rect x={cx - s / 2} y={cy - s / 2} width={s} height={s} rx={1.5} fill={color} fillOpacity={op} stroke={strokeColor} strokeWidth={sw} />
-  }
-  if (shape === 'triangle') {
-    const h = r * 1.8
-    return <polygon points={`${cx},${cy - h} ${cx - h * 0.95},${cy + h * 0.55} ${cx + h * 0.95},${cy + h * 0.55}`} fill={color} fillOpacity={op} stroke={strokeColor} strokeWidth={sw} />
-  }
-  if (shape === 'diamond') {
-    const d = r * 1.7
-    return <polygon points={`${cx},${cy - d} ${cx + d * 0.8},${cy} ${cx},${cy + d} ${cx - d * 0.8},${cy}`} fill={color} fillOpacity={op} stroke={strokeColor} strokeWidth={sw} />
-  }
-  // cross
-  const t = r * 0.42; const o = r * 1.45
-  return (
-    <path
-      d={`M${cx-t},${cy-o} L${cx+t},${cy-o} L${cx+t},${cy-t} L${cx+o},${cy-t} L${cx+o},${cy+t} L${cx+t},${cy+t} L${cx+t},${cy+o} L${cx-t},${cy+o} L${cx-t},${cy+t} L${cx-o},${cy+t} L${cx-o},${cy-t} L${cx-t},${cy-t} Z`}
-      fill={color} fillOpacity={op} stroke={strokeColor} strokeWidth={0.8}
-    />
-  )
+  return <circle cx={cx} cy={cy} r={r} fill={color} fillOpacity={op} stroke={strokeColor} strokeWidth={sw} />
 }
 
 // Custom tooltip
@@ -93,16 +72,12 @@ function PCATooltip({ active, payload }: any) {
   )
 }
 
-export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featureMode, shapeMode = 'auto' }: PCAChartProps) {
+export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featureMode, dotSize = 3, onDotSizeChange }: PCAChartProps) {
   const [points, setPoints] = useState<PCAPoint[]>([])
   const [loading, setLoading] = useState(false)
   const [computed, setComputed] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const chartRef = useRef<HTMLDivElement>(null)
-
-  // Interactive controls
-  const [dotSize, setDotSize] = useState(7)
-  const [showSettings, setShowSettings] = useState(false)
 
   // Maximum overlap count for sizing
   const maxCount = useMemo(() => {
@@ -121,24 +96,25 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
     try {
       const sequences: string[] = []
       const clusterIds: number[] = []
+      const counts: number[] = []
 
-      const readMap = new Map<string, number>()
       data.forEach((cluster) => {
         cluster.members.forEach((member) => {
           sequences.push(member.sequence)
           clusterIds.push(cluster.id)
-          readMap.set(member.sequence.substring(0, 35), (member as any).totalReads || (member as any).readCount || 1)
+          counts.push(member.totalReads || 1)
         })
-        if (cluster.members.length === 0) {
+        if (cluster.members.length === 0 && cluster.representative) {
           sequences.push(cluster.representative)
           clusterIds.push(cluster.id)
+          counts.push(1)
         }
       })
 
       const resp = await fetch('/api/analysis/pca', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sequences, clusterIds, ...(featureMode ? { featureMode } : {}) }),
+        body: JSON.stringify({ sequences, clusterIds, readCounts: counts, ...(featureMode ? { featureMode } : {}) }),
       })
 
       if (!resp.ok) {
@@ -148,11 +124,7 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
 
       const result = await resp.json()
       if (!result.success) throw new Error(result.message)
-      const enriched = result.data.map((p: any) => ({
-        ...p,
-        readCount: readMap.get(p.sequence?.substring?.(0, 35) ?? p.sequence ?? '') || p.count || 1,
-      }))
-      setPoints(enriched)
+      setPoints(result.data)
       setComputed(true)
     } catch (err: any) {
       setError(err.message)
@@ -167,8 +139,8 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
 
   const exportCSV = useCallback(() => {
     if (points.length === 0) return
-    const headers = ['Index', 'Cluster_ID', 'PCA_1', 'PCA_2', 'Sequence']
-    const rows = points.map(p => [p.idx, p.clusterId, p.x.toFixed(6), p.y.toFixed(6), p.sequence])
+    const headers = ['x', 'y', 'cluster_id', 'sequence', 'read_count']
+    const rows = points.map(p => [p.x.toFixed(6), p.y.toFixed(6), p.clusterId, p.sequence, p.count || 1])
     downloadCSV('pca_coordinates.csv', headers, rows)
   }, [points])
 
@@ -197,104 +169,9 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
 
   return (
     <div>
-      <div className="border border-border rounded-xl bg-card overflow-hidden">
-        {/* Header */}
-        <div
-          className="flex items-center justify-between border-b border-border"
-          style={{ padding: '12px 20px' }}
-        >
-          <div className="flex items-center" style={{ gap: 8 }}>
-            <MapPin size={14} className="text-primary" />
-            <span className="text-sm font-semibold">PCA Sequence Cluster Map</span>
-            <span className="text-xs font-medium rounded-full px-2 py-0.5" style={{ background: 'color-mix(in oklch, var(--primary) 12%, transparent)', color: 'var(--primary)' }}>Primary</span>
-            {computed && (
-              <span className="text-xs text-muted-foreground">
-                {visiblePoints} sequences · {visibleClusters}/{numClusters} clusters
-              </span>
-            )}
-          </div>
-          <div className="flex items-center" style={{ gap: 6 }}>
-            {computed && (
-              <>
-                <button
-                  onClick={() => setShowSettings(!showSettings)}
-                  className={`flex items-center text-xs font-medium rounded-md border transition-colors cursor-pointer ${showSettings ? 'border-primary/50 bg-primary/10 text-primary' : 'border-border bg-background hover:bg-muted text-muted-foreground'}`}
-                  style={{ padding: '5px 10px', gap: 4 }}
-                >
-                  <Settings2 size={12} />
-                  Settings
-                </button>
-                <button
-                  onClick={exportCSV}
-                  className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
-                  style={{ padding: '5px 10px', gap: 4 }}
-                >
-                  <FileSpreadsheet size={12} />
-                  CSV
-                </button>
-                <button
-                  onClick={exportSVG}
-                  className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
-                  style={{ padding: '5px 10px', gap: 4 }}
-                >
-                  <Download size={12} />
-                  SVG
-                </button>
-              </>
-            )}
-            {!computed && !loading && (
-              <button
-                onClick={runPCA}
-                disabled={data.length < 2}
-                className="flex items-center text-xs font-medium rounded-md border border-primary/30 bg-primary/8 text-primary hover:bg-primary/15 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                style={{ padding: '5px 12px', gap: 5 }}
-              >
-                <MapPin size={12} />
-                Generate PCA Map
-              </button>
-            )}
-            {computed && (
-              <button
-                onClick={() => { setComputed(false); setPoints([]) }}
-                className="text-xs text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
-                style={{ padding: '5px 8px' }}
-              >
-                Reset
-              </button>
-            )}
-          </div>
-        </div>
 
-        {/* Settings panel */}
-        {computed && showSettings && (
-          <div className="border-b border-border bg-muted/30" style={{ padding: '12px 20px' }}>
-            <div className="flex items-center flex-wrap" style={{ gap: 20 }}>
-              <div className="flex items-center" style={{ gap: 8 }}>
-                <label className="text-xs font-medium text-muted-foreground whitespace-nowrap">Dot Size</label>
-                <input
-                  type="range"
-                  min={3}
-                  max={14}
-                  step={1}
-                  value={dotSize}
-                  onChange={(e) => setDotSize(Number(e.target.value))}
-                  className="w-24 h-2 cursor-pointer accent-primary"
-                />
-                <span className="text-xs font-mono text-muted-foreground w-6">{dotSize}px</span>
-              </div>
-              <div className="flex items-center" style={{ gap: 8 }}>
-                <label className="text-xs font-medium text-muted-foreground whitespace-nowrap">Clusters</label>
-                <span className="text-xs font-mono text-muted-foreground">
-                  {maxVisibleClusters <= 0 ? `All (${numClusters})` : `${maxVisibleClusters}/${numClusters}`}
-                </span>
-                <span className="text-[10px] text-muted-foreground italic">(use global Settings)</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Chart area */}
-        <div ref={chartRef} style={{ padding: '16px 20px' }}>
+      {/* Chart area */}
+      <div ref={chartRef}>
           {/* Initial state */}
           {!computed && !loading && !error && (
             <div
@@ -320,7 +197,7 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
                   Each point is colored and shaped by cluster — nearby points share sequence similarity.
                 </p>
                 <p className="text-xs" style={{ marginTop: 6, color: 'var(--muted-foreground)', opacity: 0.75 }}>
-                  PCA reveals the major variance directions across all sequences — best for understanding global structure.
+                  PCA excels at revealing tight local neighborhood structure.
                 </p>
               </div>
               <button
@@ -373,117 +250,94 @@ export function PCAChart({ data, maxVisibleClusters: externalMaxClusters, featur
 
           {/* Chart */}
           {computed && points.length > 0 && (
-            <div>
-              <div style={{ width: '100%', height: 520 }}>
+            <div style={{ height: '100%' }}>
+              <div style={{ display: 'flex', gap: 0, alignItems: 'flex-start', height: '100%' }}>
+                <div style={{ flex: '1 1 0', minWidth: 0, height: '100%' }}>
+                  <div style={{ width: '100%', aspectRatio: '3/2', position: 'relative' }}>
                 <ResponsiveContainer width="100%" height="100%">
-                  <ScatterChart margin={{ top: 20, right: 30, bottom: 50, left: 40 }}>
-                    <CartesianGrid strokeDasharray="2 4" stroke="var(--border)" opacity={0.4} />
-                    <XAxis
+                  <ScatterChart margin={ChartLayout.dimReduction.margin}>
+                                        <XAxis
                       type="number"
                       dataKey="x"
                       name="PCA 1"
-                      tick={{ fontSize: 13, fill: '#1a1a1a' }}
-                      axisLine={{ stroke: '#1a1a1a', strokeWidth: 1.5 }}
+                      tick={{ fontSize: 14, fill: '#1a1a1a', fontFamily: 'system-ui, sans-serif', fontWeight: 600 }}
+                      axisLine={{ stroke: '#1a1a1a', strokeWidth: 1 }}
                       tickLine={{ stroke: '#1a1a1a' }}
-                      label={{ value: 'PCA Dimension 1', position: 'bottom', offset: 28, style: { fontSize: 14, fontWeight: 600, fill: 'var(--foreground)' } }}
+                      label={{ value: 'PCA Dimension 1', position: 'bottom', offset: 2, style: { fontSize: 16, fontWeight: 600, fill: '#1a1a1a', fontFamily: 'system-ui, sans-serif' } }}
                     />
                     <YAxis
                       type="number"
                       dataKey="y"
                       name="PCA 2"
-                      tick={{ fontSize: 13, fill: '#1a1a1a' }}
-                      axisLine={{ stroke: '#1a1a1a', strokeWidth: 1.5 }}
+                      tick={{ fontSize: 14, fill: '#1a1a1a', fontFamily: 'system-ui, sans-serif', fontWeight: 600 }}
+                      axisLine={{ stroke: '#1a1a1a', strokeWidth: 1 }}
                       tickLine={{ stroke: '#1a1a1a' }}
-                      label={{ value: 'PCA Dimension 2', angle: -90, position: 'center', offset: -55, style: { fontSize: 14, fontWeight: 600, fill: 'var(--foreground)' } }}
+                      label={{
+                        content: ({ viewBox }: any) => {
+                          const { x, y, height } = viewBox || { x: 0, y: 0, height: 0 }
+                          return (
+                            <text x={x - ChartLayout.dimReduction.yLabelDx} y={y + height / 2} textAnchor="middle"
+                              transform={`rotate(-90, ${x - ChartLayout.dimReduction.yLabelDx}, ${y + height / 2})`}
+                              fontSize={16} fontWeight={600} fill="#1a1a1a" fontFamily="system-ui, sans-serif">
+                              PCA Dimension 2
+                            </text>
+                          )
+                        }
+                      }}
                     />
                     <Tooltip content={<PCATooltip />} />
-                    {clusterGroups.map(({ cid, pts }) => (
-                      <Scatter
-                        key={cid}
-                        name={`Cluster #${cid}`}
-                        data={pts}
-                        isAnimationActive={false}
-                        shape={<CustomDot dotSize={dotSize} maxCount={maxCount} shapeMode={shapeMode} />}
-                      >
-                        {pts.map((_, i) => (
-                          <Cell key={i} fill={getClusterColor(cid)} />
-                        ))}
+                    {/* Render 6-30 first (bottom layer), then 1-5 (top layer) */}
+                    {clusterGroups.filter(g => g.cid > 5).map(({ cid, pts }) => (
+                      <Scatter key={cid} name={`Cluster #${cid}`} data={pts} isAnimationActive={false}
+                        shape={<CustomDot dotSize={dotSize} maxCount={maxCount} />}>
+                        {pts.map((_, i) => (<Cell key={i} fill="#aaa" />))}
                       </Scatter>
                     ))}
-                    {/* Cluster labels at centroids */}
-                    {clusterGroups.map(({ cid, pts }) => {
-                      const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length
-                      const cy = pts.reduce((s, p) => s + p.y, 0) / pts.length
-                      return (
-                        <Scatter key={`label-${cid}`} name={`#${cid}`}
-                          data={[{ x: cx, y: cy, label: `#${cid}` }]}
-                          isAnimationActive={false}
-                          shape={(props: any) => {
-                            const x = props.cx ?? 0
-                            const y = props.cy ?? 0
-                            return (
-                              <g>
-                                <rect x={x - 18} y={y - 10} width={36} height={18} rx={4}
-                                  fill="white" fillOpacity={0.85} stroke={getClusterColor(cid)} strokeWidth={1.2} />
-                                <text x={x} y={y + 3} textAnchor="middle"
-                                  style={{ fontSize: 11, fontWeight: 700, fill: '#1a1a1a' }}>
-                                  #{cid}
-                                </text>
-                              </g>
-                            )
-                          }}
-                        />
-                      )
-                    })}
+                    {clusterGroups.filter(g => g.cid <= 5).map(({ cid, pts }) => (
+                      <Scatter key={cid} name={`Cluster #${cid}`} data={pts} isAnimationActive={false}
+                        shape={<CustomDot dotSize={dotSize} maxCount={maxCount} />}>
+                        {pts.map((_, i) => (<Cell key={i} fill={getClusterColor(cid)} />))}
+                      </Scatter>
+                    ))}
                   </ScatterChart>
                 </ResponsiveContainer>
-              </div>
 
-              {/* Legend */}
-              <div
-                className="rounded-lg border border-border bg-muted/20"
-                style={{ padding: '10px 14px', marginTop: 10 }}
-              >
-                <p className="text-xs font-semibold text-muted-foreground" style={{ marginBottom: 8 }}>Cluster Legend</p>
-                <div
-                  className="grid"
-                  style={{
-                    gridTemplateColumns: `repeat(${visibleClusters > 20 ? 8 : visibleClusters > 12 ? 6 : 5}, minmax(0, 1fr))`,
-                    gap: '6px 10px',
-                  }}
-                >
-                  {clusterGroups.map(({ cid, pts }) => {
-                    const color = getClusterColor(cid)
-                    const shape = shapeMode === 'circle' ? 'circle' : getClusterShape(cid)
-                    return (
-                      <div key={cid} className="flex items-center" style={{ gap: 5, minWidth: 0 }}>
-                        <svg width="14" height="14" viewBox="-7 -7 14 14" style={{ flexShrink: 0 }}>
-                          {shape === 'circle' && <circle cx={0} cy={0} r={5.5} fill={color} fillOpacity={0.95} stroke="rgba(255,255,255,0.5)" strokeWidth={0.8} />}
-                          {shape === 'square' && <rect x={-4.5} y={-4.5} width={9} height={9} rx={1} fill={color} fillOpacity={0.95} stroke="rgba(255,255,255,0.5)" strokeWidth={0.8} />}
-                          {shape === 'triangle' && <polygon points="0,-5.5 -5.2,3.2 5.2,3.2" fill={color} fillOpacity={0.95} stroke="rgba(255,255,255,0.5)" strokeWidth={0.8} />}
-                          {shape === 'diamond' && <polygon points="0,-6 5.5,0 0,6 -5.5,0" fill={color} fillOpacity={0.95} stroke="rgba(255,255,255,0.5)" strokeWidth={0.8} />}
-                          {shape === 'cross' && <path d="M-1.5,-6 L1.5,-6 L1.5,-1.5 L6,-1.5 L6,1.5 L1.5,1.5 L1.5,6 L-1.5,6 L-1.5,1.5 L-6,1.5 L-6,-1.5 L-1.5,-1.5 Z" fill={color} fillOpacity={0.95} stroke="rgba(255,255,255,0.5)" strokeWidth={0.6} />}
-                        </svg>
-                        <span className="text-muted-foreground truncate" style={{ fontSize: 10, lineHeight: 1.3 }}>
-                          <span style={{ fontWeight: 600, color: 'var(--foreground)' }}>#{cid}</span>
-                          <span style={{ opacity: 0.6, marginLeft: 2 }}>({pts.length})</span>
-                        </span>
-                      </div>
-                    )
-                  })}
+              {/* Floating legend overlay */}
+              <div data-legend="panel-a" style={{
+                position: 'absolute',
+                top: 16,
+                left: 430,
+                background: 'rgba(255,255,255,0.12)',
+                borderRadius: 6,
+                padding: '6px 10px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 3,
+                pointerEvents: 'none',
+                zIndex: 10,
+              }}>
+                {clusterGroups.slice(0, 5).map(({ cid }) => (
+                    <div key={cid} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                      <svg width="10" height="10" viewBox="-5 -5 10 10" style={{ flexShrink: 0 }}>
+                        <circle cx={0} cy={0} r={4} fill={getClusterColor(cid)} fillOpacity={0.92} stroke="rgba(255,255,255,0.6)" strokeWidth={1.2} />
+                      </svg>
+                      <span style={{ fontSize: 14, fontWeight: 600, color: '#1a1a1a' }}>#{cid}</span>
+                    </div>
+                ))}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 1 }}>
+                  <svg width="10" height="10" viewBox="-5 -5 10 10" style={{ flexShrink: 0 }}>
+                    <circle cx={0} cy={0} r={4} fill="#aaa" fillOpacity={0.85} stroke="rgba(255,255,255,0.6)" strokeWidth={1.2} />
+                  </svg>
+                  <span style={{ fontSize: 13, color: '#1a1a1a' }}>Others</span>
                 </div>
               </div>
 
-              {/* Caption */}
-              <p className="text-center text-muted-foreground" style={{ fontSize: 10, marginTop: 8, lineHeight: 1.6 }}>
-                Fig. PCA visualization · {visiblePoints} sequences · {visibleClusters} clusters · {featureMode === 'structure-profile' ? 'structure-profile' : 'k-mer'} features
-                {maxCount > 1 && <> · point size ∝ overlap count (max ×{maxCount})</>}
-                <br/>
-                Points closer together share higher sequence similarity. Shape + color = cluster identity.
-              </p>
+
+              </div>
+            </div>
+            </div>
             </div>
           )}
-        </div>
       </div>
     </div>
   )

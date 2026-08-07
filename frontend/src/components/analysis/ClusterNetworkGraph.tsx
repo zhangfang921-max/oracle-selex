@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react'
 import { Loader2, GitBranch, Activity, FlaskConical, Settings2, Camera } from 'lucide-react'
-import { downloadChartPanel } from '@/lib/svg-export'
+import { downloadPanelAsPNG } from '@/lib/svg-export'
 import { getClusterColor } from '@/lib/cluster-colors'
 import type { SequenceCluster } from '@/types/analysis'
 
@@ -39,6 +39,7 @@ interface NetworkEdge {
 interface NetworkGraphData {
   nodes: NetworkNode[]
   edges: NetworkEdge[]
+  mdsPositions?: { x: number; y: number }[] | null
   stats: { nodeCount: number; edgeCount: number; density: number; threshold: number; featureMode?: string }
 }
 
@@ -51,7 +52,13 @@ interface ClusterNetworkGraphProps {
   maxVisibleClusters?: number
 }
 
-/* ── simple force simulation (no d3 dependency) ─────────────────── */
+/* ── Fruchterman-Reingold force-directed layout (1991) ──────────
+   Standard algorithm with similarity-weighted edges.
+   f_a(d) = s * d² / k    (attraction, s = edge similarity 0-1)
+   f_r(d) = -k² / d       (repulsion)
+   k = C * sqrt(area / |V|)  (optimal edge length)
+   Linear cooling + soft boundary forces (no hard clamping).
+   ─────────────────────────────────────────────────────────────── */
 interface SimNode { x: number; y: number; vx: number; vy: number; fx?: number; fy?: number }
 
 function runForceSimulation(
@@ -60,84 +67,130 @@ function runForceSimulation(
   width: number,
   height: number,
   iterations: number = 300,
+  gravityStrength: number = 3.0,
 ): Map<number, SimNode> {
   const simNodes = new Map<number, SimNode>()
   const cx = width / 2
   const cy = height / 2
+  const area = width * height
+  const n = nodes.length
 
-  // Initialize positions in a circle
-  nodes.forEach((n, i) => {
-    const angle = (2 * Math.PI * i) / nodes.length
-    const r = Math.min(width, height) * 0.35
+  // FR optimal edge length — C=0.75 gives balanced spread on 700×700
+  const C = 0.75
+  const k = C * Math.sqrt(area / Math.max(n, 1))
+  const k2 = k * k
+
+  // Linear cooling: starts hot, cools to zero at final iteration
+  const initialTemp = Math.min(width, height) / 4
+
+  // Boundary force: soft wall within marginZone pixels of edges
+  const marginZone = Math.min(width, height) * 0.15
+  const boundaryStrength = k * 0.5
+
+  // Center gravity (configurable via UI slider)
+
+  // Initialize positions: Gaussian cloud near center (not circle — avoids boundary bias)
+  nodes.forEach((n) => {
+    const angle = Math.random() * 2 * Math.PI
+    const r = Math.min(width, height) * 0.15 * Math.sqrt(Math.random())
     simNodes.set(n.id, {
-      x: cx + Math.cos(angle) * r + (Math.random() - 0.5) * 20,
-      y: cy + Math.sin(angle) * r + (Math.random() - 0.5) * 20,
+      x: cx + Math.cos(angle) * r,
+      y: cy + Math.sin(angle) * r,
       vx: 0, vy: 0,
     })
   })
 
-  const alpha_decay = 1 / (iterations + 1)
-  const repulsionStrength = 1200
-  const attractionStrength = 0.008
-  const gravityStrength = 0.05
-  const maxSpeed = 8
+  const nodeArr = Array.from(simNodes.entries())
 
   for (let iter = 0; iter < iterations; iter++) {
-    const alpha = 1 - iter * alpha_decay
+    const temperature = initialTemp * (1 - iter / iterations)
 
-    // Repulsion between all pairs
-    const nodeArr = Array.from(simNodes.entries())
+    // Reset displacement accumulator
+    const disp = new Map<number, { dx: number; dy: number }>()
+    for (const [id] of nodeArr) {
+      disp.set(id, { dx: 0, dy: 0 })
+    }
+
+    // ── Repulsive forces: all pairs, O(n²) ──
     for (let i = 0; i < nodeArr.length; i++) {
+      const [idA, a] = nodeArr[i]
       for (let j = i + 1; j < nodeArr.length; j++) {
-        const [idA, a] = nodeArr[i]
         const [idB, b] = nodeArr[j]
-        let dx = b.x - a.x
-        let dy = b.y - a.y
-        const dist = Math.sqrt(dx * dx + dy * dy) + 0.01
-        const force = (repulsionStrength * alpha) / (dist * dist)
+        let dx = a.x - b.x
+        let dy = a.y - b.y
+        const dist = Math.max(Math.sqrt(dx * dx + dy * dy), 0.01)
+        const force = k2 / dist   // FR: k²/d
         const fx = (dx / dist) * force
         const fy = (dy / dist) * force
-        a.vx -= fx; a.vy -= fy
-        b.vx += fx; b.vy += fy
+        disp.get(idA)!.dx += fx
+        disp.get(idA)!.dy += fy
+        disp.get(idB)!.dx -= fx
+        disp.get(idB)!.dy -= fy
       }
     }
 
-    // Attraction along edges
+    // ── Attractive forces: edges only, weighted by similarity ──
     for (const edge of edges) {
       const a = simNodes.get(edge.source)
       const b = simNodes.get(edge.target)
       if (!a || !b) continue
-      let dx = b.x - a.x
-      let dy = b.y - a.y
-      const dist = Math.sqrt(dx * dx + dy * dy) + 0.01
-      const force = dist * attractionStrength * edge.similarity * alpha
+      let dx = a.x - b.x
+      let dy = a.y - b.y
+      const dist = Math.max(Math.sqrt(dx * dx + dy * dy), 0.01)
+      // FR: d²/k, scaled by similarity (0-1) so weak edges pull less
+      const force = (dist * dist / k) * edge.similarity
       const fx = (dx / dist) * force
       const fy = (dy / dist) * force
-      a.vx += fx; a.vy += fy
-      b.vx -= fx; b.vy -= fy
+      disp.get(edge.source)!.dx -= fx
+      disp.get(edge.source)!.dy -= fy
+      disp.get(edge.target)!.dx += fx
+      disp.get(edge.target)!.dy += fy
     }
 
-    // Center gravity
-    for (const [, n] of simNodes) {
-      n.vx += (cx - n.x) * gravityStrength * alpha
-      n.vy += (cy - n.y) * gravityStrength * alpha
+    // ── Center gravity ──
+    for (const [id, nData] of nodeArr) {
+      disp.get(id)!.dx += (cx - nData.x) * gravityStrength
+      disp.get(id)!.dy += (cy - nData.y) * gravityStrength
     }
 
-    // Apply velocities with damping
-    for (const [, n] of simNodes) {
-      const speed = Math.sqrt(n.vx * n.vx + n.vy * n.vy)
-      if (speed > maxSpeed) {
-        n.vx = (n.vx / speed) * maxSpeed
-        n.vy = (n.vy / speed) * maxSpeed
+    // ── Soft boundary force (replaces hard clamp) ──
+    for (const [id, nData] of nodeArr) {
+      // Left edge
+      if (nData.x < marginZone) {
+        disp.get(id)!.dx += (marginZone - nData.x) / marginZone * boundaryStrength
       }
-      n.vx *= 0.92
-      n.vy *= 0.92
-      n.x += n.vx
-      n.y += n.vy
-      // Clamp to bounds
-      n.x = Math.max(20, Math.min(width - 20, n.x))
-      n.y = Math.max(20, Math.min(height - 20, n.y))
+      // Right edge
+      if (nData.x > width - marginZone) {
+        disp.get(id)!.dx -= (nData.x - (width - marginZone)) / marginZone * boundaryStrength
+      }
+      // Top edge
+      if (nData.y < marginZone) {
+        disp.get(id)!.dy += (marginZone - nData.y) / marginZone * boundaryStrength
+      }
+      // Bottom edge
+      if (nData.y > height - marginZone) {
+        disp.get(id)!.dy -= (nData.y - (height - marginZone)) / marginZone * boundaryStrength
+      }
     }
+
+    // ── Apply displacements with temperature clamping ──
+    for (const [id, nData] of nodeArr) {
+      const d = disp.get(id)!
+      const mag = Math.sqrt(d.dx * d.dx + d.dy * d.dy)
+      if (mag > 0) {
+        const scale = Math.min(mag, temperature) / mag
+        nData.x += d.dx * scale
+        nData.y += d.dy * scale
+      }
+    }
+
+    // No hard clamp — boundary force handles edges softly
+  }
+
+  // Final pass: gentle centering + ensure within canvas
+  for (const [, nData] of nodeArr) {
+    nData.x = Math.max(15, Math.min(width - 15, nData.x))
+    nData.y = Math.max(15, Math.min(height - 15, nData.y))
   }
 
   return simNodes
@@ -172,6 +225,9 @@ export function ClusterNetworkGraph({
   const [showSettings, setShowSettings] = useState(false)
   const [simThreshold, setSimThreshold] = useState(0.7)
   const [maxEdges, setMaxEdges] = useState(8)
+  const [gravity, setGravity] = useState(3.0)
+  const [showHulls, setShowHulls] = useState(false)
+  const [layoutMode, setLayoutMode] = useState<'force' | 'mds'>('force')
   const [zoom, setZoom] = useState(1.0)
   const svgRef = useRef<HTMLDivElement>(null)
 
@@ -210,6 +266,7 @@ export function ClusterNetworkGraph({
           similarityThreshold: threshold,
           maxEdgesPerNode: maxE,
           maxNodes: 1500,
+          layoutMode,
           ...(featureMode ? { featureMode } : {}),
         }),
       })
@@ -217,12 +274,25 @@ export function ClusterNetworkGraph({
       const result = await resp.json()
       if (!result.success) throw new Error(result.message)
       setNetwork(result)
-      // Run force simulation
-      const pos = runForceSimulation(result.nodes, result.edges, svgW, svgH, 500)
-      setSimPositions(pos)
+      // Compute positions: MDS (from backend) or force simulation
+      if (result.mdsPositions && result.mdsPositions.length === result.nodes.length) {
+        // MDS positions: map node id → {x, y} (scaled to canvas)
+        const m = new Map<number, SimNode>()
+        result.nodes.forEach((n: NetworkNode, i: number) => {
+          m.set(n.id, {
+            x: result.mdsPositions![i].x * svgW,
+            y: result.mdsPositions![i].y * svgH,
+            vx: 0, vy: 0,
+          })
+        })
+        setSimPositions(m)
+      } else {
+        const pos = runForceSimulation(result.nodes, result.edges, svgW, svgH, 500, gravity)
+        setSimPositions(pos)
+      }
     } catch (err: any) { setError(err.message) }
     finally { setLoading(false) }
-  }, [filteredData, featureMode])
+  }, [filteredData, featureMode, gravity, layoutMode])
 
   const regenerate = useCallback(() => {
     fetchNetwork(simThreshold, maxEdges)
@@ -256,12 +326,15 @@ export function ClusterNetworkGraph({
     return m
   }, [network])
 
-  // Edge width scale
+  // Edge width scale — only for high-similarity edges (≥ 0.7)
   const edgeWidths = useMemo(() => {
     if (!network) return new Map<string, number>()
     const m = new Map<string, number>()
     network.edges.forEach(e => {
-      m.set(`${e.source}-${e.target}`, 0.1 + e.similarity * 0.7)
+      if (e.similarity >= 0.7) {
+        // 0.8–2.3 px, linear ramp above 0.7
+        m.set(`${e.source}-${e.target}`, 0.8 + Math.min((e.similarity - 0.7) / 0.3, 1) * 1.5)
+      }
     })
     return m
   }, [network])
@@ -275,11 +348,11 @@ export function ClusterNetworkGraph({
           <span className="text-sm font-semibold">Cluster Network Graph</span>
           <span className="text-xs font-medium rounded-full px-2 py-0.5"
             style={{ background: 'color-mix(in oklch, var(--primary) 12%, transparent)', color: 'var(--primary)' }}>
-            {featureMode === 'structure-profile' || featureMode === 'structure' ? 'Structure-based' : featureMode === 'kmer' ? 'K-mer based' : 'Similarity-based'}
+            {featureMode === 'structure-profile' || featureMode === 'structure' ? 'Structure Profile · FR Layout' : featureMode === 'kmer' ? 'K-mer · FR Layout' : 'FR Layout'}
           </span>
           {network && (
             <span className="text-xs text-muted-foreground">
-              {network.stats.nodeCount} nodes · {network.stats.edgeCount} edges
+              {network.stats.nodeCount} nodes · {network.stats.edgeCount} edges · density={network.stats.density.toFixed(4)} · cos≥{network.stats.threshold}
             </span>
           )}
         </div>
@@ -291,10 +364,10 @@ export function ClusterNetworkGraph({
                 style={{ padding: '5px 10px', gap: 4 }}>
                 <Settings2 size={12} /> Settings
               </button>
-              <button onClick={() => { if (svgRef.current) downloadChartPanel(svgRef.current, 'network_graph.svg', { transparent: true }) }}
-                className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
-                style={{ padding: '5px 10px', gap: 4 }} title="Export network graph as vector SVG">
-                <Camera size={12} /> SVG
+              <button onClick={() => { if (svgRef.current) downloadPanelAsPNG(svgRef.current, 'network_graph', { transparent: true, legendStyle: 'bottom' }) }}
+                className="flex items-center text-xs rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
+                style={{ padding: '4px 8px' }} title="Export network graph as vector SVG">
+                <Camera size={13} />
               </button>
               <button onClick={() => setZoom(z => Math.max(0.3, z - 0.15))}
                 className="flex items-center text-xs font-medium rounded-md border border-border bg-background hover:bg-muted transition-colors cursor-pointer"
@@ -339,6 +412,28 @@ export function ClusterNetworkGraph({
                 className="w-24 h-2 cursor-pointer accent-primary" />
               <span className="text-xs font-mono">{maxEdges}</span>
             </div>
+            <div className="flex items-center" style={{ gap: 8 }}>
+              <label className="text-xs font-medium text-muted-foreground">Gravity</label>
+              <input type="range" min={0.1} max={10} step={0.1} value={gravity}
+                onChange={e => setGravity(Number(e.target.value))}
+                className="w-24 h-2 cursor-pointer accent-primary" />
+              <span className="text-xs font-mono">{gravity.toFixed(1)}</span>
+            </div>
+            <label className="flex items-center text-xs font-medium text-muted-foreground cursor-pointer" style={{ gap: 4 }}>
+              <input type="checkbox" checked={showHulls} onChange={e => setShowHulls(e.target.checked)}
+                className="cursor-pointer accent-primary" />
+              Hulls
+            </label>
+            <div className="flex items-center rounded-lg border border-border overflow-hidden">
+              <button
+                onClick={() => setLayoutMode('force')}
+                className={`text-xs px-3 py-1.5 transition-colors cursor-pointer ${layoutMode === 'force' ? 'bg-primary text-primary-foreground font-medium' : 'bg-background text-muted-foreground hover:bg-muted'}`}
+              >Force</button>
+              <button
+                onClick={() => setLayoutMode('mds')}
+                className={`text-xs px-3 py-1.5 transition-colors cursor-pointer border-l border-border ${layoutMode === 'mds' ? 'bg-primary text-primary-foreground font-medium' : 'bg-background text-muted-foreground hover:bg-muted'}`}
+              >MDS</button>
+            </div>
             <button onClick={regenerate}
               className="text-xs font-medium rounded-md border border-primary/30 bg-primary/8 text-primary hover:bg-primary/15 transition-colors cursor-pointer"
               style={{ padding: '4px 12px' }}>
@@ -358,14 +453,16 @@ export function ClusterNetworkGraph({
               <GitBranch size={26} style={{ color: 'var(--primary)' }} />
             </div>
             <div>
-              <p className="text-sm font-semibold">Cluster Network Graph</p>
+              <p className="text-sm font-semibold">Force-Directed Sequence Similarity Network</p>
               <p className="text-xs text-muted-foreground" style={{ maxWidth: 400, marginTop: 6 }}>
-                Force-directed network of aptamer sequences connected by {featureMode === 'structure-profile' ? 'structural' : 'sequence'} similarity
-                ({featureMode === 'structure-profile' ? 'cosine similarity on 48-dim structure profile vectors' : featureMode === 'kmer' ? 'cosine similarity on k-mer frequency vectors' : 'cosine similarity'}).
-                Node size = abundance, node color = cluster, edge = {featureMode === 'structure-profile' ? 'structural' : 'sequence'} similarity.
+                Fruchterman-Reingold force-directed network of aptamer sequences.
+                Edges connect sequences with
+                {featureMode === 'structure-profile' ? ' structure-profile' : featureMode === 'kmer' ? ' k-mer' : ''} cosine similarity ≥ threshold.
+                Node positions iterate from repulsive (f_r = k²/d) and attractive (f_a = s·d²/k) forces.
+                Node size ∝ √(read abundance), node color = cluster.
               </p>
               <p className="text-xs font-medium" style={{ marginTop: 8, color: 'oklch(0.65 0.22 145)' }}>
-                First permutation-test-validated SELEX clustering — visualized as {featureMode === 'structure-profile' ? 'structure' : 'sequence'} network
+                Permutation-test-validated SELEX clustering — visualized as a similarity network
               </p>
             </div>
             <button onClick={regenerate}
@@ -381,7 +478,7 @@ export function ClusterNetworkGraph({
           <div className="flex flex-col items-center justify-center" style={{ height: 400, gap: 12 }}>
             <Loader2 className="animate-spin text-primary" size={28} />
             <p className="text-sm font-medium">Building network graph...</p>
-            <p className="text-xs text-muted-foreground">Computing structure profiles — constructing similarity edges — running force layout</p>
+            <p className="text-xs text-muted-foreground">Computing cosine similarity — building edges — running Fruchterman-Reingold force layout</p>
           </div>
         )}
 
@@ -398,42 +495,10 @@ export function ClusterNetworkGraph({
         {/* ── Graph SVG ── */}
         {network && simPositions && (
           <div>
-            {/* Quality summary */}
-            <div className="flex items-center flex-wrap rounded-lg border border-border/50 bg-muted/10"
-              style={{ padding: '8px 14px', gap: 16, marginBottom: 8 }}>
-              <div className="flex items-center" style={{ gap: 5 }}>
-                <Activity size={13} style={{ color: qualityColor(quality) }} />
-                <span className="text-xs">Silhouette: <strong style={{ color: qualityColor(quality) }}>{silhouetteScore >= 0 ? silhouetteScore.toFixed(3) : 'N/A'}</strong></span>
-              </div>
-              {permutation && (
-                <div className="flex items-center" style={{ gap: 5 }}>
-                  <FlaskConical size={13} style={{ color: 'oklch(0.65 0.22 145)' }} />
-                  <span className="text-xs">
-                    Permutation: <strong style={{ color: 'oklch(0.65 0.22 145)' }}>
-                      {permutation.significant.filter(Boolean).length}/{permutation.significant.length} sig
-                    </strong>
-                  </span>
-                </div>
-              )}
-              <span className="text-xs text-muted-foreground">
-                density={network.stats.density.toFixed(4)} · cos≥{network.stats.threshold}
-                {network.stats.featureMode && (
-                  <span className={`ml-1 text-[10px] font-semibold px-1 py-0.5 rounded ${
-                    network.stats.featureMode === 'structure-profile' || network.stats.featureMode === 'structure'
-                      ? 'text-purple-600 bg-purple-500/10'
-                      : 'text-cyan-600 bg-cyan-500/10'
-                  }`}>
-                    {network.stats.featureMode === 'structure-profile' || network.stats.featureMode === 'structure'
-                      ? 'Structure Profile' : 'k-mer'}
-                  </span>
-                )}
-              </span>
-              <span className="text-[10px] font-semibold rounded-full px-2 py-0.5"
-                style={{ background: 'oklch(0.65 0.22 145 / 0.1)', color: 'oklch(0.65 0.22 145)', marginLeft: 'auto' }}>
-                First permutation-test-validated SELEX clustering
-              </span>
-            </div>
 
+
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+              <div style={{ flex: '1 1 0', minWidth: 0 }}>
             <div className="rounded-lg border border-border overflow-auto bg-background"
               style={{ maxHeight: zoom > 1 ? 700 * zoom : 700 }}>
               <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top left', width: svgW, height: svgH }}>
@@ -446,9 +511,10 @@ export function ClusterNetworkGraph({
                   const a = simPositions.get(edge.source)
                   const b = simPositions.get(edge.target)
                   if (!a || !b) return null
-                  const w = edgeWidths.get(`${edge.source}-${edge.target}`) || 0.4
                   const t = edge.similarity
-                  const opacity = 0.12 + t * 0.2
+                  if (t < 0.7) return null
+                  const w = edgeWidths.get(`${edge.source}-${edge.target}`) || 0.8
+                  const opacity = 0.25 + Math.min((t - 0.7) / 0.3, 1) * 0.45  // 0.25–0.70
                   return (
                     <line key={`e-${i}`}
                       x1={a.x} y1={a.y} x2={b.x} y2={b.y}
@@ -458,7 +524,7 @@ export function ClusterNetworkGraph({
                 })}
 
                 {/* Cluster boundaries — convex hull around each cluster */}
-                {network && simPositions && (() => {
+                {showHulls && network && simPositions && (() => {
                   const hulls: { cid: number; points: string; color: string }[] = []
                   const clusterNodes = new Map<number, { x: number; y: number }[]>()
                   network.nodes.forEach(n => {
@@ -525,33 +591,37 @@ export function ClusterNetworkGraph({
               </svg>
               </div>
             </div>
+              </div>{/* end flex chart area */}
 
-            {/* Legend */}
-            <div className="rounded-lg border border-border/50 bg-muted/5" style={{ padding: '8px 14px', marginTop: 8 }}>
-              <div className="flex flex-wrap items-center" style={{ gap: '4px 12px' }}>
+            {/* Legend — right column */}
+            <div className="rounded-lg border border-border/50 bg-muted/5" style={{ padding: '6px 10px', width: 150, flexShrink: 0, maxHeight: 700, overflowY: 'auto' }}>
+              <p className="text-[10px] font-semibold text-muted-foreground" style={{ marginBottom: 4 }}>Clusters</p>
+              <div data-legend="network-graph" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 {Array.from(new Map(network.nodes.map(n => [n.clusterId, getClusterColor(n.clusterId)] as const))).slice(0, 30).map(([cid, color]) => (
                   <div key={cid} className="flex items-center" style={{ gap: 3 }}>
                     <svg width="10" height="10"><circle cx={5} cy={5} r={4} fill={color} fillOpacity={0.85} /></svg>
-                    <span className="text-[10px] text-muted-foreground">C#{cid}</span>
+                    <span className="text-[10px] text-muted-foreground">#{cid}</span>
                   </div>
                 ))}
               </div>
             </div>
+            </div>{/* end flex row */}
 
             {/* Caption */}
             {network && (
               <div className="rounded-lg border border-border/50 bg-muted/5" style={{ padding: '10px 14px', marginTop: 8 }}>
                 <p className="text-xs font-semibold" style={{ marginBottom: 4 }}>
-                  Fig. {featureMode === 'structure-profile' ? 'Structure-based' : featureMode === 'kmer' ? 'K-mer based' : 'Similarity-based'} aptamer cluster network.
+                  Fig. Force-directed sequence similarity network (Fruchterman-Reingold layout).
                 </p>
                 <p className="text-xs text-muted-foreground" style={{ lineHeight: 1.7 }}>
-                  Force-directed network of {network.stats.nodeCount} SELEX-enriched aptamer sequences.
-                  Edges connect sequences with cosine similarity ≥ {network.stats.threshold} on
-                  {featureMode === 'structure-profile' ? ' 48-dimensional structure profile vectors (derived from RNA secondary structure dot-bracket annotations)' : featureMode === 'kmer' ? ' k-mer frequency vectors' : ' feature vectors'}.
-                  Node color indicates cluster assignment, node size scales with NGS read abundance.
+                  {network.stats.nodeCount} SELEX-enriched aptamer sequences connected by
+                  {featureMode === 'structure-profile' ? ' structure-profile' : featureMode === 'kmer' ? ' k-mer' : ''} cosine similarity ≥ {network.stats.threshold}.
+                  Node positions computed by the Fruchterman-Reingold force-directed algorithm:
+                  attraction f_a(d) = s·d²/k between similar sequences pulls clusters together,
+                  repulsion f_r(d) = k²/d spreads non-similar sequences apart.
+                  Node color = cluster assignment, node size ∝ √(read abundance).
                   Clusters validated by permutation test ({permutation?.significant.filter(Boolean).length || 0}/{permutation?.significant.length || 0} significant
-                  at p&lt;{permutation?.threshold || 0.05}) — the first application of permutation-test-based
-                  clustering validation in SELEX aptamer analysis.
+                  at p&lt;{permutation?.threshold || 0.05}).
                 </p>
               </div>
             )}
