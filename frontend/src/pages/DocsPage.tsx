@@ -25,7 +25,7 @@ export default function DocsPage() {
           <h1 className="text-2xl font-bold">ORACLE{!IS_ORACLE_CLASSIC && <span className="ml-1 px-2 py-0.5 rounded text-xs font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} — User Guide</h1>
         </div>
         <p className="text-muted-foreground text-sm mb-8">
-          Version 2.0 · <a href="https://plus.oligocluster.com" className="text-primary hover:underline">plus.oligocluster.com</a>
+          Version 2.0 · <a href="https://oracle.oligocluster.com" className="text-primary hover:underline">oracle.oligocluster.com</a>
         </p>
       </FadeIn>
 
@@ -276,7 +276,7 @@ CGCCGCCNNNNNNNNNNNNNNNNNNGGCGGCG`}
             {[
               { q: 'My evaluation tab is blank — what happened?', a: 'This can happen with older saved analyses. Re-run clustering (click the Cluster button) to regenerate the evaluation metrics with the current pipeline version.' },
               { q: 'Why do some clusters have low silhouette scores but significant permutation P-values?', a: 'This is expected in SELEX data. Enriched libraries often contain sequence families that share core motifs but have variable flanking regions — geometrically diffuse but statistically real. Significant permutation P-values confirm the cluster is not random.' },
-              { q: 'How do I cite ORACLE?', a: 'See the Citing ORACLE section below. Use the URL https://plus.oligocluster.com and the Zenodo DOI for the source code.' },
+              { q: 'How do I cite ORACLE?', a: 'See the Citing ORACLE section below. Use the URL https://oracle.oligocluster.com and the Zenodo DOI for the source code.' },
               { q: 'Can I analyze multiple SELEX rounds together?', a: 'Yes. Upload each round as a separate file within the same analysis. The Enrichment tab will show how cluster abundances change across rounds.' },
               { q: 'What is the maximum file size?', a: 'There is no hard limit, but only the top 500 most abundant unique sequences are used for clustering. Files with millions of reads are automatically collapsed by exact sequence match.' },
               { q: 'Is my data stored?', a: 'Uploaded sequence data is stored in the analysis database for session persistence only. No data is shared with third parties.' },
@@ -298,7 +298,7 @@ CGCCGCCNNNNNNNNNNNNNNNNNNGGCGGCG`}
           </p>
           <div className="bg-muted/40 border border-border rounded-lg p-5">
             <p className="text-sm leading-relaxed mb-2" style={{ fontFamily: 'Georgia, serif' }}>
-              The ORACLE platform is freely accessible at <a href="https://plus.oligocluster.com" className="text-primary hover:underline">https://plus.oligocluster.com</a>. Source code and documentation are available on Zenodo (<a href="https://doi.org/10.5281/zenodo.XXXXXXX" className="text-primary hover:underline">10.5281/zenodo.XXXXXXX</a>).
+              The ORACLE platform is freely accessible at <a href="https://oracle.oligocluster.com" className="text-primary hover:underline">https://oracle.oligocluster.com</a>. Source code and documentation are available on Zenodo (<a href="https://doi.org/10.5281/zenodo.XXXXXXX" className="text-primary hover:underline">10.5281/zenodo.XXXXXXX</a>).
             </p>
             <p className="text-xs text-muted-foreground">
               For the underlying methodology, please also cite the relevant publication describing your specific use case (e.g., G4-SLSELEX-seq, Structure Profiling, etc.).

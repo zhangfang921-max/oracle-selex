@@ -2,7 +2,7 @@
 
 **A free, web-based platform for analyzing high-throughput sequencing data from SELEX experiments.**
 
-ORACLE+ (Oligonucleotide Read Analysis & Candidate Library Explorer) takes your NGS reads and returns clustered aptamer candidates with statistical validation, structural annotation, and publication-ready figures. Accessible at **[plus.oligocluster.com](https://plus.oligocluster.com)**.
+ORACLE+ (Oligonucleotide Read Analysis & Candidate Library Explorer) takes your NGS reads and returns clustered aptamer candidates with statistical validation, structural annotation, and publication-ready figures. Accessible at **[oracle.oligocluster.com](https://oracle.oligocluster.com)**.
 
 ## Features
 
@@ -16,7 +16,7 @@ ORACLE+ (Oligonucleotide Read Analysis & Candidate Library Explorer) takes your 
 
 ## Quick Start
 
-1. Go to [plus.oligocluster.com](https://plus.oligocluster.com)
+1. Go to [oracle.oligocluster.com](https://oracle.oligocluster.com)
 2. Click "New Analysis", enter a name
 3. Upload your FASTA file (sequences with read counts in headers)
 4. Choose **Sequence Auto-Optimal ML** (recommended for most users)
@@ -29,7 +29,7 @@ FASTA or FASTQ files. ORACLE+ parses read counts automatically from the last num
 
 ## Documentation
 
-Full documentation with mode descriptions, result interpretation, and algorithm reference is available at the [User Guide](https://plus.oligocluster.com/docs) on the platform.
+Full documentation with mode descriptions, result interpretation, and algorithm reference is available at the [User Guide](https://oracle.oligocluster.com/docs) on the platform.
 
 ## Citing
 

@@ -8,7 +8,7 @@ authors:
     orcid: "https://orcid.org/0000-0002-6372-1405"
     affiliation: "The Hong Kong Polytechnic University"
 repository-code: "https://github.com/fang-zhang/oracle-plus"
-url: "https://plus.oligocluster.com"
+url: "https://oracle.oligocluster.com"
 abstract: "ORACLE+ is a free, web-based platform for analyzing high-throughput sequencing data from SELEX experiments. It provides automated aptamer clustering with multi-algorithm evaluation, statistical validation via permutation testing, G4 screening, and RNA structure prediction."
 keywords:
   - SELEX
