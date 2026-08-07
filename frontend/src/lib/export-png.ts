@@ -64,7 +64,7 @@ export async function exportElementAsPNG(element: HTMLElement, filename: string)
     'svg.recharts-surface, svg[class*="recharts"]'
   ) as NodeListOf<SVGSVGElement>
 
-  const clones: { svg: SVGSVGElement; parent: Node; next: Node | null }[] = []
+  const clones: { svg: SVGSVGElement; parent: Node; next: Node | null; original: SVGSVGElement }[] = []
   svgElements.forEach((svg) => {
     const clone = svg.cloneNode(true) as SVGSVGElement
     clone.style.cssText =
@@ -89,8 +89,9 @@ export async function exportElementAsPNG(element: HTMLElement, filename: string)
 
     const parent = svg.parentNode!
     const next = svg.nextSibling
+    const original = svg
     parent.replaceChild(clone, svg)
-    clones.push({ svg: clone, parent, next })
+    clones.push({ svg: clone, parent, next, original })
   })
 
   // ── Phase 3: html2canvas capture ──
@@ -136,13 +137,9 @@ export async function exportElementAsPNG(element: HTMLElement, filename: string)
       }
     }
 
-    // Restore original SVGs
-    for (const { svg: clone, parent, next } of clones) {
-      parent.replaceChild(clone, clone) // no-op safety; the clone IS now the SVG
-      // Actually the clone replaced the original. We keep the clone
-      // (it's visually identical now that we've restored colors).
-      // But if we want to restore the original, we'd need to save the original SVG ref.
-      // For now, the clone with inlined attrs is fine.
+    // Restore original SVGs (undo Phase 2 replaceChild)
+    for (const { svg: clone, parent, original } of clones) {
+      parent.replaceChild(original, clone)
     }
   }
 

@@ -96,7 +96,8 @@ export function downloadChartPanel(containerEl: HTMLElement | null, name: string
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `chart_${name}.svg`
+  const cleanName = name.replace(/\.(svg|png)$/i, '')
+  a.download = `chart_${cleanName}.svg`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
@@ -196,7 +197,8 @@ export function downloadPanelAsPNG(
     const fallbackUrl = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = fallbackUrl
-    a.download = `${name}.svg`
+    const cleanName = name.replace(/\.(svg|png)$/i, '')
+    a.download = `${cleanName}.svg`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
