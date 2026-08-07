@@ -39,24 +39,30 @@ scipy.size = np.size
 scipy.rand = np.random.rand
 
 # Module aliasing: the pickled ANN was saved with `pybrain`, not `pybrain3`
-import pybrain3
-sys.modules['pybrain'] = pybrain3
-for sub in [
-    'pybrain.structure', 'pybrain.structure.modules',
-    'pybrain.structure.connections', 'pybrain.structure.networks',
-    'pybrain.structure.modules.linearlayer',
-    'pybrain.structure.modules.sigmoidlayer',
-    'pybrain.structure.modules.biasunit',
-    'pybrain.structure.connections.full',
-    'pybrain.structure.networks.feedforward',
-    'pybrain.structure.networks.network',
-]:
-    real = sub.replace('pybrain', 'pybrain3', 1)
-    try:
-        __import__(real)
-        sys.modules[sub] = sys.modules[real]
-    except ImportError:
-        pass
+try:
+    import pybrain3
+    sys.modules['pybrain'] = pybrain3
+    for sub in [
+        'pybrain.structure', 'pybrain.structure.modules',
+        'pybrain.structure.connections', 'pybrain.structure.networks',
+        'pybrain.structure.modules.linearlayer',
+        'pybrain.structure.modules.sigmoidlayer',
+        'pybrain.structure.modules.biasunit',
+        'pybrain.structure.connections.full',
+        'pybrain.structure.networks.feedforward',
+        'pybrain.structure.networks.network',
+    ]:
+        real = sub.replace('pybrain', 'pybrain3', 1)
+        try:
+            __import__(real)
+            sys.modules[sub] = sys.modules[real]
+        except ImportError:
+            pass
+    _PYBRAIN_AVAILABLE = True
+except ImportError:
+    pybrain3 = None
+    _PYBRAIN_AVAILABLE = False
+    print('[G4Screener] pybrain3 not available — G4NN (ANN) scoring disabled', flush=True)
 
 PORT = 4002
 
@@ -246,6 +252,9 @@ class G4ScreenerHandler(BaseHTTPRequestHandler):
 def load_ann_model():
     """Load the pre-trained G4RNA ANN model from pickle."""
     global ann_model
+    if not _PYBRAIN_AVAILABLE:
+        print("[G4Screener] G4NN disabled — pybrain3 not installed", flush=True)
+        return
 
     # Look for the pkl file relative to this script and in known locations
     script_dir = os.path.dirname(os.path.abspath(__file__))
