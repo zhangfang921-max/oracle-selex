@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://plus.oligocluster.com/sitemap.xml
