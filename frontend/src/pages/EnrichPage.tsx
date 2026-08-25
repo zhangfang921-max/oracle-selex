@@ -872,7 +872,13 @@ export default function EnrichPage() {
               <div className="flex items-center justify-between mb-4">
                 <span className="font-semibold" style={{ fontSize: 'var(--font-size-body)' }}>Enrichment Results</span>
                 <span className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)' }}>
-                  {result.n} sequences · {result.numClusters} clusters · {result.method}
+                  {result.n} sequences · {result.numClusters} clusters ·{' '}
+                  <span className="font-semibold text-foreground">
+                    algorithm: {result.method}
+                  </span>
+                  {result.algorithmResults && result.algorithmResults.length > 0
+                    ? ` (auto-selected from ${result.algorithmResults.length} fits)`
+                    : ''}
                 </span>
               </div>
 
