@@ -565,6 +565,37 @@ export default function EnrichPage() {
     return { kind: totalHits ? ('substr' as const) : ('none' as const), hits, totalHits }
   }, [query, seqIndex])
 
+  // Per-cluster rollup of the current substring search: how many matches land
+  // in each cluster, what fraction of that cluster they are, and whether that
+  // cluster is rising or falling. "575 sequences contain the motif" becomes
+  // "the motif lives in up-cluster #4 (95% of it) and lingers in down-cluster
+  // #1 (40%)" -- the actual biological readout.
+  const clusterBreakdown = useMemo(() => {
+    if (!search || search.kind !== 'substr' || !seqIndex || !result) return null
+    const q = query.trim().toUpperCase().replace(/\s/g, '')
+    if (q.length < 4) return null
+    const rows: { cid: number; hits: number; clusterSize: number; share: number; slope: number; direction: string }[] = []
+    for (let cid = 1; cid <= result.numClusters; cid++) {
+      const members = seqIndex.members.get(cid)
+      if (!members || members.length === 0) continue
+      let h = 0
+      for (const s of members) if (s.includes(q)) h++
+      if (h > 0) {
+        const cs = clusterStats?.get(cid)
+        rows.push({
+          cid,
+          hits: h,
+          clusterSize: members.length,
+          share: cs?.share ?? 0,
+          slope: cs?.slope ?? 0,
+          direction: result.enrichment.clusterDirections[cid - 1] ?? 'stable',
+        })
+      }
+    }
+    rows.sort((a, b) => b.hits - a.hits)
+    return rows
+  }, [search, seqIndex, result, query, clusterStats])
+
   const focusSeq = (s: string) => {
     setSelectedSeq(s)
     const cid = seqIndex?.records.get(s)?.cluster ?? null
@@ -1012,6 +1043,54 @@ export default function EnrichPage() {
                         No exact match. {search.totalHits.toLocaleString()} sequences contain this fragment
                         {search.totalHits > SUBSTR_HITS ? ` (showing top ${SUBSTR_HITS} by total reads)` : ''} — click one to inspect.
                       </div>
+
+                      {clusterBreakdown && clusterBreakdown.length > 0 && (
+                        <div className="rounded-lg border border-border/50" style={{ margin: '8px 0', background: 'var(--background)' }}>
+                          <div className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', fontWeight: 600, padding: '6px 10px 2px' }}>
+                            Where this motif lands, by cluster
+                          </div>
+                          <table className="w-full" style={{ fontSize: 'var(--font-size-tiny)' }}>
+                            <thead>
+                              <tr className="text-left text-muted-foreground">
+                                <th style={{ padding: '3px 10px', fontWeight: 600 }}>Cluster</th>
+                                <th style={{ padding: '3px 8px', fontWeight: 600, textAlign: 'right' }}>motif hits</th>
+                                <th style={{ padding: '3px 8px', fontWeight: 600, textAlign: 'right' }}>of cluster</th>
+                                <th style={{ padding: '3px 8px', fontWeight: 600, textAlign: 'right' }}>Share</th>
+                                <th style={{ padding: '3px 8px', fontWeight: 600, textAlign: 'right' }}>× / round</th>
+                                <th style={{ padding: '3px 10px', fontWeight: 600 }}>Direction</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {clusterBreakdown.map(r => (
+                                <tr key={r.cid} className="border-t border-border/40 hover:bg-muted/20 cursor-pointer"
+                                    onClick={() => setExpandedCluster(expandedCluster === r.cid ? null : r.cid)}>
+                                  <td style={{ padding: '3px 10px' }} className="font-mono font-bold">#{r.cid}</td>
+                                  <td style={{ padding: '3px 8px', textAlign: 'right' }} className="tabular-nums font-semibold">{r.hits}</td>
+                                  <td style={{ padding: '3px 8px', textAlign: 'right' }} className="tabular-nums text-muted-foreground">
+                                    {r.clusterSize ? Math.round(100 * r.hits / r.clusterSize) + '%' : '—'}
+                                  </td>
+                                  <td style={{ padding: '3px 8px', textAlign: 'right' }} className="tabular-nums">
+                                    {r.share >= 0.01 ? r.share.toFixed(2) : r.share.toExponential(1)}%
+                                  </td>
+                                  <td style={{ padding: '3px 8px', textAlign: 'right' }} className="tabular-nums">
+                                    {isFinite(r.slope) ? r.slope.toFixed(1) + '×' : '—'}
+                                  </td>
+                                  <td style={{ padding: '3px 10px' }}>
+                                    <span className={`flex items-center ${r.direction === 'up' ? 'text-emerald-600' : r.direction === 'down' ? 'text-red-500' : 'text-muted-foreground'}`} style={{ gap: 4 }}>
+                                      <DirectionIcon direction={r.direction} />
+                                      <span className="capitalize">{r.direction}</span>
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                          <div className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', padding: '2px 10px 6px' }}>
+                            Click a row to expand that cluster below. An up-cluster carrying most of the motif is
+                            your winner; a down-cluster carrying it is a historical remnant.
+                          </div>
+                        </div>
+                      )}
                       <div style={{ maxHeight: 150, overflow: 'auto' }}>
                         {search.hits.map(s => {
                           const rec = seqIndex.records.get(s) as SeqRecord
