@@ -2,6 +2,7 @@ import { useState, Fragment } from 'react'
 import { FadeIn } from '@/components/MotionPrimitives'
 import { ArrowLeft, Upload, FlaskConical, TrendingUp, TrendingDown, Minus, Loader2, AlertCircle } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { ClusterEnrichmentTrajectory } from '@/components/analysis/ClusterEnrichmentTrajectory'
 
 interface RoundFile {
   file: File | null
@@ -17,7 +18,9 @@ interface RoundData {
 interface EnrichResult {
   success: boolean
   message?: string
-  nClusters: number
+  // Backend returns numClusters; the previous `nClusters` field never existed
+  // on the response, so the results header rendered "undefined clusters".
+  numClusters: number
   method: string
   silhouetteScore: number
   quality: string
@@ -27,6 +30,14 @@ interface EnrichResult {
     clusterFoldChanges: number[]
     clusterDirections: string[]
     roundLabels: string[]
+    // Added when depth normalisation landed. Optional so an older backend
+    // response still type-checks.
+    clusterTrajectories?: number[][]
+    clusterMemberCounts?: number[][]
+    clusterMonotonic?: boolean[]
+    clusterSizes?: number[]
+    roundTotals?: number[]
+    normalization?: string
   }
   roundLabels: string[]
   n: number
@@ -287,7 +298,7 @@ export default function EnrichPage() {
               <div className="flex items-center justify-between mb-4">
                 <span className="font-semibold" style={{ fontSize: 'var(--font-size-body)' }}>Enrichment Results</span>
                 <span className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)' }}>
-                  {result.n} sequences · {result.nClusters} clusters · {result.method}
+                  {result.n} sequences · {result.numClusters} clusters · {result.method}
                 </span>
               </div>
 
@@ -301,6 +312,45 @@ export default function EnrichPage() {
                   'text-amber-700 bg-amber-500/10 border-amber-500/30'
                 }`}>{result.quality}</span>
               </div>
+
+              {/* Cross-round trajectory */}
+              {result.enrichment.clusterTrajectories &&
+                result.enrichment.clusterTrajectories.length > 0 && (
+                  <ClusterEnrichmentTrajectory
+                    roundLabels={result.enrichment.roundLabels || result.roundLabels}
+                    trajectories={result.enrichment.clusterTrajectories}
+                    directions={result.enrichment.clusterDirections}
+                    foldChanges={result.enrichment.clusterFoldChanges}
+                    clusterSizes={
+                      result.enrichment.clusterSizes ||
+                      result.enrichment.clusterFoldChanges.map(() => 0)
+                    }
+                    monotonic={result.enrichment.clusterMonotonic}
+                  />
+                )}
+
+              {/* Sequencing depth per round — makes the normalisation explicit */}
+              {result.enrichment.roundTotals && result.enrichment.roundTotals.length > 0 && (
+                <div
+                  className="rounded-lg border border-border/40"
+                  style={{ padding: '10px 14px', marginBottom: 20 }}
+                >
+                  <span className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)' }}>
+                    Sequencing depth per round:{' '}
+                    {(result.enrichment.roundLabels || result.roundLabels).map((lbl, i) => (
+                      <span key={lbl} style={{ marginRight: 12 }}>
+                        <span className="font-semibold">{lbl}</span>{' '}
+                        {(result.enrichment.roundTotals?.[i] ?? 0).toLocaleString()}
+                      </span>
+                    ))}
+                  </span>
+                  <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)', marginTop: 4 }}>
+                    Fold changes are computed on{' '}
+                    {result.enrichment.normalization === 'rpm' ? 'depth-normalised (RPM)' : 'raw'} abundance, so
+                    differing round depths do not inflate them.
+                  </p>
+                </div>
+              )}
 
               {/* Cluster table */}
               <div className="overflow-x-auto">
