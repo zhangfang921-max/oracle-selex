@@ -45,6 +45,10 @@ export function ClusterEnrichmentTrajectory({
 }: ClusterEnrichmentTrajectoryProps) {
   const [minSize, setMinSize] = useState(2)
   const [logScale, setLogScale] = useState(true)
+  // Which cluster's line is emphasised. null = no emphasis. Hovering a line or
+  // clicking a legend entry sets it, so a cluster can be picked out from a
+  // dozen same-coloured lines (lines share one colour per direction).
+  const [highlightedCid, setHighlightedCid] = useState<number | null>(null)
 
   // Clusters passing the size filter, ordered by fold change descending
   const visible = useMemo(() => {
@@ -168,24 +172,31 @@ export function ClusterEnrichmentTrajectory({
                 const c = visible.find((x) => x.cid === cid)
                 return [
                   `${Math.round(value).toLocaleString()} RPM`,
-                  `Cluster ${cid}${c ? ` (${c.fold.toFixed(2)}x, ${c.direction})` : ''}`,
+                  `Cluster ${cid}${c ? ` — ${c.size} seqs, ${c.fold.toFixed(2)}x ${c.direction}${c.mono ? ', monotonic' : ''}` : ''}`,
                 ]
               }}
               labelFormatter={(label) => `Round ${label}`}
             />
-            {visible.map((c) => (
-              <Line
-                key={c.cid}
-                type="monotone"
-                dataKey={`c${c.cid}`}
-                stroke={DIR_COLOR[c.direction] || DIR_COLOR.stable}
-                strokeWidth={c.mono ? 2.4 : 1.6}
-                strokeDasharray={c.mono ? undefined : '5 3'}
-                dot={{ r: 3 }}
-                activeDot={{ r: 5 }}
-                isAnimationActive={false}
-              />
-            ))}
+            {visible.map((c) => {
+              const dimmed = highlightedCid !== null && highlightedCid !== c.cid
+              const emphasised = highlightedCid === c.cid
+              return (
+                <Line
+                  key={c.cid}
+                  type="monotone"
+                  dataKey={`c${c.cid}`}
+                  stroke={DIR_COLOR[c.direction] || DIR_COLOR.stable}
+                  strokeWidth={emphasised ? 4 : (c.mono ? 2.4 : 1.6)}
+                  strokeDasharray={c.mono ? undefined : '5 3'}
+                  strokeOpacity={dimmed ? 0.12 : 1}
+                  dot={{ r: emphasised ? 4 : 3 }}
+                  activeDot={{ r: 6 }}
+                  isAnimationActive={false}
+                  onMouseEnter={() => setHighlightedCid(c.cid)}
+                  onMouseLeave={() => setHighlightedCid(null)}
+                />
+              )
+            })}
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -203,12 +214,25 @@ export function ClusterEnrichmentTrajectory({
           padding: '5px 9px',
         }}
       >
-        {(['up', 'stable', 'down'] as const).map((d) => (
-          <span key={d} className="inline-flex items-center" style={{ gap: 5, fontSize: 13, fontWeight: 600, color: AXIS_BLACK }}>
-            <span style={{ width: 16, height: 3, background: DIR_COLOR[d], borderRadius: 2 }} />
-            {d}
-          </span>
-        ))}
+        {visible.map((c) => {
+          const dimmed = highlightedCid !== null && highlightedCid !== c.cid
+          return (
+            <button
+              key={c.cid}
+              onClick={() => setHighlightedCid(highlightedCid === c.cid ? null : c.cid)}
+              className="inline-flex items-center"
+              style={{
+                gap: 5, fontSize: 12, fontWeight: 600, color: AXIS_BLACK,
+                opacity: dimmed ? 0.4 : 1, cursor: 'pointer',
+                background: 'transparent', border: 'none', padding: '2px 4px',
+              }}
+              title={`Cluster ${c.cid}: ${c.size} sequences, ${c.fold.toFixed(2)}x fold, ${c.direction}${c.mono ? ', monotonic' : ''}`}
+            >
+              <span style={{ width: 16, height: 3, background: DIR_COLOR[c.direction] || DIR_COLOR.stable, borderRadius: 2 }} />
+              #{c.cid} {c.fold.toFixed(1)}× {c.direction === 'up' ? '↑' : c.direction === 'down' ? '↓' : '→'}
+            </button>
+          )
+        })}
         <span className="inline-flex items-center" style={{ gap: 5, fontSize: 13, fontWeight: 600, color: AXIS_BLACK }}>
           <span style={{ width: 16, height: 2.4, background: AXIS_BLACK, borderRadius: 2 }} />
           solid = monotonic
