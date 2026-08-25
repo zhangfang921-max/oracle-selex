@@ -2,7 +2,7 @@ import { useState, useMemo, Fragment } from 'react'
 import { FadeIn } from '@/components/MotionPrimitives'
 import {
   ArrowLeft, Upload, FlaskConical, TrendingUp, TrendingDown, Minus, Loader2,
-  AlertCircle, Search, Download, X, ChevronDown, ChevronRight,
+  AlertCircle, Search, Download, X, ChevronDown, ChevronRight, CheckCircle2,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { ClusterEnrichmentTrajectory } from '@/components/analysis/ClusterEnrichmentTrajectory'
@@ -91,6 +91,30 @@ interface SeqRecord {
 }
 
 type SortKey = 'share' | 'fold' | 'size' | 'p' | 'id'
+
+// Mirrors AnalysisPage's ProgressStep so both pages read the same way.
+interface ProgressStep {
+  key: string
+  label: string
+  status: 'pending' | 'running' | 'done' | 'error'
+  detail?: string | null
+}
+
+// Client-side stages come first (the backend cannot see file parsing), then the
+// backend stages arrive by polling /enrich/progress.
+const CLIENT_STAGES: ProgressStep[] = [
+  { key: 'parse', label: 'Reading and de-duplicating the round files', status: 'pending' },
+  { key: 'upload', label: 'Sending rounds to the analysis service', status: 'pending' },
+]
+const BACKEND_STAGE_LABELS: [string, string][] = [
+  ['merge', 'Merging sequences across rounds'],
+  ['topn', 'Selecting the top N by total reads'],
+  ['features', 'Extracting k-mer features'],
+  ['sweep', 'Searching algorithms and cluster counts'],
+  ['permutation', 'Permutation test on cluster compactness'],
+  ['abundance', 'Abundance model'],
+  ['enrichment', 'Computing per-cluster trajectories and fold changes'],
+]
 
 // Above this many unique sequences the per-sequence index is restricted to the
 // clustered subset, otherwise the Map alone would blow up the tab.
@@ -240,6 +264,8 @@ export default function EnrichPage() {
   // the final library'. Fold change is available but ranks a 1 -> 20 read jump
   // above a family that actually took over the pool.
   const [sortKey, setSortKey] = useState<SortKey>('share')
+  const [steps, setSteps] = useState<ProgressStep[]>([])
+  const [elapsed, setElapsed] = useState(0)
 
   const addRound = () => setRounds([...rounds, { file: null, round: `R${rounds.length + 1}` }])
 
@@ -271,8 +297,28 @@ export default function EnrichPage() {
     setExpandedCluster(null)
     setAnalyzing(true)
 
+    const jobId = (crypto as any).randomUUID
+      ? (crypto as any).randomUUID()
+      : `job-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const t0 = Date.now()
+    const timer = window.setInterval(() => setElapsed(Math.round((Date.now() - t0) / 1000)), 1000)
+    let poller = 0
+
+    // Local stages first; backend stages are appended as pending so the whole
+    // pipeline is visible from the start instead of appearing one by one.
+    let local: ProgressStep[] = [
+      ...CLIENT_STAGES.map(s => ({ ...s })),
+      ...BACKEND_STAGE_LABELS.map(([key, label]) => ({ key, label, status: 'pending' as const })),
+    ]
+    const setLocal = (key: string, status: ProgressStep['status'], detail?: string) => {
+      local = local.map(s => (s.key === key ? { ...s, status, detail } : s))
+      setSteps(local)
+    }
+    setSteps(local)
+
     try {
       // Parse all files
+      setLocal('parse', 'running', `0/${rounds.filter(r => r.file).length} files`)
       const parsedRounds: RoundData[] = []
       for (const r of rounds) {
         if (!r.file) continue
@@ -280,36 +326,74 @@ export default function EnrichPage() {
         const parsed = await parseFile(r.file)
         console.log(`[Enrich] ${r.round}: ${parsed.sequences.length} sequences, total reads: ${parsed.counts.reduce((a,b) => a+b, 0)}`)
         parsedRounds.push({ label: r.round, sequences: parsed.sequences, readCounts: parsed.counts })
+        setLocal('parse', 'running',
+          `${parsedRounds.length}/${rounds.filter(x => x.file).length} files, ` +
+          `${parsedRounds.reduce((a, x) => a + x.sequences.length, 0).toLocaleString()} unique so far`)
       }
 
       if (parsedRounds.length < 2) {
+        setLocal('parse', 'error', 'need at least 2 rounds')
         setError('Need at least 2 rounds with valid files')
+        window.clearInterval(timer)
         setAnalyzing(false)
         return
       }
+      setLocal('parse', 'done',
+        `${parsedRounds.length} rounds, ${parsedRounds.reduce((a, x) => a + x.sequences.length, 0).toLocaleString()} sequence entries`)
+
+      // Poll the backend progress side channel while the POST is in flight
+      setLocal('upload', 'running')
+      poller = window.setInterval(async () => {
+        try {
+          const pr = await fetch(`/api/analysis/enrich/progress?jobId=${jobId}`)
+          const pj = await pr.json()
+          if (!pj.success || !pj.steps) return
+          const backend: Record<string, ProgressStep> = {}
+          for (const s of pj.steps) backend[s.key] = s
+          local = local.map(s => {
+            if (s.key === 'parse') return s
+            if (s.key === 'upload') {
+              const anyBackend = pj.steps.some((x: ProgressStep) => x.status !== 'pending')
+              return anyBackend ? { ...s, status: 'done' as const } : s
+            }
+            const b = backend[s.key]
+            return b ? { ...s, status: b.status as ProgressStep['status'], detail: b.detail } : s
+          })
+          setSteps(local)
+        } catch { /* transient poll failure is not fatal */ }
+      }, 1000)
 
       // Call API
-      console.log(`[Enrich] Sending ${parsedRounds.length} rounds to API...`)
+      console.log(`[Enrich] Sending ${parsedRounds.length} rounds to API (job ${jobId})...`)
       const resp = await fetch('/api/analysis/enrich/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rounds: parsedRounds, topN }),
+        body: JSON.stringify({ rounds: parsedRounds, topN, jobId }),
       })
 
       console.log(`[Enrich] API response: ${resp.status} ${resp.statusText}`)
       const json = await resp.json()
       if (!json.success) {
         console.error('[Enrich] API error:', json.message)
+        // Mark whichever stage was still running as the failure point.
+        local = local.map(s => (s.status === 'running' ? { ...s, status: 'error' as const } : s))
+        setSteps(local)
         setError(json.message || 'Analysis failed')
       } else {
         console.log(`[Enrich] Success: ${json.numClusters} clusters, ${json.enrichment?.clusterFoldChanges?.length || 0} fold-changes`)
+        local = local.map(s => ({ ...s, status: 'done' as const }))
+        setSteps(local)
         setResult(json)
         setRoundData(parsedRounds)
       }
     } catch (e: any) {
       console.error('[Enrich] Exception:', e.message, e.stack)
+      local = local.map(s => (s.status === 'running' ? { ...s, status: 'error' as const } : s))
+      setSteps(local)
       setError(e.message || 'Network error')
     } finally {
+      if (poller) window.clearInterval(poller)
+      window.clearInterval(timer)
       setAnalyzing(false)
     }
   }
@@ -715,6 +799,66 @@ export default function EnrichPage() {
             </div>
           </div>
         </FadeIn>
+
+        {steps.length > 0 && (analyzing || error) && (
+          <FadeIn>
+            <div className="rounded-xl border overflow-hidden mt-8"
+              style={{ background: 'var(--card)', borderColor: 'color-mix(in oklch, var(--primary) 25%, var(--border))' }}>
+              <div className="flex items-center border-b border-border" style={{ padding: '12px 20px', gap: 8 }}>
+                {analyzing
+                  ? <Loader2 size={14} className="animate-spin text-primary" />
+                  : <AlertCircle size={14} className="text-red-500" />}
+                <span className="text-sm font-semibold">
+                  {analyzing ? 'Analysis in progress...' : 'Analysis stopped'}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {steps.filter(s => s.status === 'done').length}/{steps.length} steps · {elapsed}s
+                </span>
+              </div>
+              <div style={{ padding: '16px 20px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {steps.map((step, idx) => (
+                    <div key={idx} className="flex items-start" style={{ gap: 10 }}>
+                      <div style={{ width: 20, flexShrink: 0, paddingTop: 1 }}>
+                        {step.status === 'done' && <CheckCircle2 size={16} className="text-green-500" />}
+                        {step.status === 'running' && <Loader2 size={16} className="animate-spin text-primary" />}
+                        {step.status === 'error' && (
+                          <div className="rounded-full" style={{ width: 16, height: 16, background: 'var(--destructive)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <span style={{ color: 'white', fontSize: 10, fontWeight: 700 }}>!</span>
+                          </div>
+                        )}
+                        {step.status === 'pending' && (
+                          <div className="rounded-full border-2 border-muted-foreground/30" style={{ width: 16, height: 16 }} />
+                        )}
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <p className={`text-sm ${
+                          step.status === 'running' ? 'font-semibold text-foreground' :
+                          step.status === 'done' ? 'text-muted-foreground' :
+                          step.status === 'error' ? 'font-semibold text-red-600' :
+                          'text-muted-foreground/60'
+                        }`}>{step.label}</p>
+                        {step.detail && (
+                          <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', marginTop: 1 }}>
+                            {step.detail}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="rounded-full" style={{ height: 4, background: 'var(--muted)', marginTop: 14, overflow: 'hidden' }}>
+                  <div style={{
+                    height: '100%',
+                    width: `${(steps.filter(s => s.status === 'done').length / steps.length) * 100}%`,
+                    background: steps.some(s => s.status === 'error') ? 'var(--destructive)' : 'var(--primary)',
+                    transition: 'width 0.3s ease',
+                  }} />
+                </div>
+              </div>
+            </div>
+          </FadeIn>
+        )}
 
         {error && (
           <div className="rounded-xl border border-red-500/30 mt-8 flex items-center" style={{ padding: 16, gap: 10, background: 'color-mix(in oklch, #ef4444 8%, transparent)' }}>

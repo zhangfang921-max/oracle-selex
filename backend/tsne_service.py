@@ -74,6 +74,93 @@ FOLD_URL = 'http://localhost:4001/fold'
 
 # Per-request, not global: the server is threaded, so two concurrent requests
 # must not see each other's degradation state.
+
+# -----------------------------------------------------------------------------
+# Job progress registry for /enrich_analyze.
+# The enrich request is a single long POST, so the only way the UI can show
+# where it is, is to poll a side channel. This works because the server is now
+# threaded -- on the old single-threaded HTTPServer a poll request would have
+# queued behind the very analysis it was asking about.
+# Shared across threads (unlike the per-request fold state), hence the lock.
+# -----------------------------------------------------------------------------
+_JOBS = {}
+_JOBS_LOCK = threading.Lock()
+_JOB_TTL = 900          # seconds; a finished or abandoned job is reaped after this
+
+
+def _job_reap():
+    now = _time.time()
+    for jid in [k for k, v in _JOBS.items() if now - v.get('updatedAt', 0) > _JOB_TTL]:
+        _JOBS.pop(jid, None)
+
+
+def _job_init(job_id, stages):
+    """stages: list of (key, label). All start as pending."""
+    if not job_id:
+        return
+    with _JOBS_LOCK:
+        _job_reap()
+        _JOBS[job_id] = {
+            'startedAt': _time.time(),
+            'updatedAt': _time.time(),
+            'done': False,
+            'error': None,
+            'steps': [{'key': k, 'label': l, 'status': 'pending', 'detail': None}
+                      for k, l in stages],
+        }
+
+
+def _job_step(job_id, key, status='running', detail=None):
+    """Mark a stage. Any earlier pending/running stage is closed as done, so a
+    skipped stage never leaves the UI stuck on a spinner."""
+    if not job_id:
+        return
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if not job:
+            return
+        hit = False
+        for st in job['steps']:
+            if st['key'] == key:
+                hit = True
+                st['status'] = status
+                if detail is not None:
+                    st['detail'] = detail
+            elif not hit and st['status'] in ('running', 'pending'):
+                st['status'] = 'done'
+        job['updatedAt'] = _time.time()
+
+
+def _job_finish(job_id, error=None):
+    if not job_id:
+        return
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if not job:
+            return
+        for st in job['steps']:
+            if st['status'] == 'running':
+                st['status'] = 'error' if error else 'done'
+            elif st['status'] == 'pending' and not error:
+                st['status'] = 'done'
+        job['done'] = True
+        job['error'] = str(error)[:300] if error else None
+        job['updatedAt'] = _time.time()
+
+
+def _job_get(job_id):
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if not job:
+            return {'success': False, 'message': 'unknown jobId'}
+        return {
+            'success': True,
+            'done': job['done'],
+            'error': job['error'],
+            'elapsed': round(_time.time() - job['startedAt'], 1),
+            'steps': [dict(s) for s in job['steps']],
+        }
+
 _FOLD_TLS = threading.local()
 
 
@@ -713,7 +800,8 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                                 do_permutation_test: bool = False, n_permutations: int = 1000,
                                 selection_criterion: str = 'silhouette',
                                 read_counts: list = None,
-                                abundance_threshold: int = 0) -> dict:
+                                abundance_threshold: int = 0,
+                                progress_cb=None) -> dict:
     """
     Compute optimal clustering using k-mer features + ML algorithms.
     Enhanced with GMM, HDBSCAN, Spectral Clustering.
@@ -740,10 +828,15 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
     if feature_mode == 'hybrid' and structural_scores and len(structural_scores) == n:
         fm = 'hybrid'
 
+    if progress_cb:
+        progress_cb('features', detail='%d sequences, detecting primers and building k-mer features' % n)
     X, k, avg_len, prefix_len, suffix_len = prepare_features(
         sequences, forward_primer, reverse_primer,
         structural_scores=structural_scores, feature_mode=fm
     )
+    if progress_cb:
+        progress_cb('features', detail='%d features (k=%d), computing %dx%d cosine distances'
+                    % (X.shape[1], k, n, n))
     dist_matrix = cosine_distances(X)
 
     print(f'[OptimalCluster] n={n}, features={X.shape[1]}, mode={fm}, criterion={selection_criterion}', flush=True)
@@ -856,7 +949,11 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
             best_method = method_name
             best_k = num_k
 
-    for m in methods_to_try:
+    for _mi, m in enumerate(methods_to_try):
+        if progress_cb:
+            progress_cb('sweep', detail='%s (%d/%d), K in %s'
+                        % (m, _mi + 1, len(methods_to_try),
+                           ','.join(str(x) for x in coarse_ks[:6])))
         try:
             if m == 'hierarchical':
                 # Only use average linkage (fastest, works with precomputed)
@@ -1155,6 +1252,9 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
     # Permutation test on k-mer features
     # Use size-sorted labels so permutation arrays match enrichment_scores ordering
     if do_permutation_test and best_k > 1:
+        if progress_cb:
+            progress_cb('permutation', detail='%d shuffles x %d clusters'
+                        % (n_permutations, best_k))
         try:
             remapped_labels = np.array([label_map[int(l)] for l in best_labels])
             perm = permutation_test(X, remapped_labels, n_perm=n_permutations)
@@ -1165,6 +1265,8 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
 
     # Abundance modeling: cluster-level enrichment scores (post-clustering, no weighting bias)
     if read_counts and len(read_counts) == n_full:
+        if progress_cb:
+            progress_cb('abundance', detail='negative-binomial model over %d clusters' % best_k)
         try:
             cluster_ids = result['clusterIds']
             ab = fit_abundance_model(read_counts, cluster_ids)
@@ -1178,6 +1280,17 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
 
 class AnalysisHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith('/enrich_progress'):
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            payload = _job_get((qs.get('jobId') or [''])[0])
+            body = json.dumps(payload).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == '/health' or self.path == '/':
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
@@ -1227,6 +1340,10 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 import traceback
                 traceback.print_exc()
+                try:
+                    _job_finish((json.loads(body) or {}).get('jobId'), e)
+                except Exception:
+                    pass
                 self.send_response(500)
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
@@ -1639,10 +1756,23 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         Returns: clustering result + per-cluster foldChange + direction
         """
         rounds = data.get('rounds', [])
+        job_id = data.get('jobId')
+        _job_init(job_id, [
+            ('merge', 'Merging sequences across rounds'),
+            ('topn', 'Selecting the top N by total reads'),
+            ('features', 'Extracting k-mer features'),
+            ('sweep', 'Searching algorithms and cluster counts'),
+            ('permutation', 'Permutation test on cluster compactness'),
+            ('abundance', 'Abundance model'),
+            ('enrichment', 'Computing per-cluster trajectories and fold changes'),
+        ])
         if len(rounds) < 2:
+            _job_finish(job_id, 'At least 2 rounds required')
             return {'success': False, 'message': 'At least 2 rounds required'}
 
         # Step 1: Merge
+        _job_step(job_id, 'merge', detail='%d rounds, matching sequences by exact match'
+                  % len(rounds))
         merged = merge_cross_round_data(rounds)
         sequences = merged['sequences']
         total_reads = merged['totalReads']
@@ -1664,6 +1794,7 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         # requests add up -- three n=5000 runs would be ~4.2 GB. Extrapolating,
         # n=10000 would need 5-6 GB alone and OOM-kill the process, which is
         # exactly the failure mode that looked like "service is not running".
+        _job_step(job_id, 'topn', detail='%d unique sequences merged' % len(sequences))
         TOPN_CEILING = 5000
         top_n_requested = data.get('topN', 500)
         try:
@@ -1696,13 +1827,19 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             do_permutation_test=data.get('doPermutationTest', True),
             n_permutations=data.get('nPermutations', 1000),
             selection_criterion=data.get('selectionCriterion', 'silhouette'),
+            progress_cb=(lambda key, detail=None: _job_step(job_id, key, detail=detail))
+                        if job_id else None,
         )
 
         if not result.get('success'):
+            _job_finish(job_id, result.get('message', 'clustering failed'))
             return {'success': False, 'message': 'Clustering failed: ' + result.get('message', 'unknown')}
 
         # Step 3: Enrichment (fold-change + direction)
+        _job_step(job_id, 'enrichment', detail='%d clusters over %d rounds'
+                  % (result.get('numClusters', 0), len(merged['roundLabels'])))
         enrichment = compute_cluster_enrichment(result['clusterIds'], merged)
+        _job_finish(job_id)
 
         # Permutation p-values are indexed by sorted(unique labels) = ascending
         # 1-based cluster ID, i.e. the same order as every enrichment array.

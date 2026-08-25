@@ -668,6 +668,26 @@ analysisRouter.post('/network_graph', async (req: Request, res: Response) => {
 })
 
 // Cross-Round Enrichment Analysis
+// Progress side channel for the long-running enrich POST. Only possible because
+// tsne_service is threaded; on the old single-threaded server this poll would
+// have queued behind the analysis it is reporting on.
+analysisRouter.get('/enrich/progress', async (req: Request, res: Response) => {
+  const jobId = String(req.query.jobId || '')
+  if (!jobId) {
+    res.status(400).json({ success: false, message: 'jobId required' })
+    return
+  }
+  try {
+    const resp = await fetch(
+      `http://localhost:4003/enrich_progress?jobId=${encodeURIComponent(jobId)}`,
+      { signal: AbortSignal.timeout(10000) },
+    )
+    res.json(await resp.json())
+  } catch (err: any) {
+    res.status(503).json({ success: false, message: String(err?.message || err) })
+  }
+})
+
 analysisRouter.post('/enrich/analyze', async (req: Request, res: Response) => {
   const { rounds, method, maxClusters, minClusters, abundanceThreshold, selectionCriterion } = req.body
 
@@ -687,6 +707,7 @@ analysisRouter.post('/enrich/analyze', async (req: Request, res: Response) => {
         method: method || 'auto',
         maxClusters: maxClusters || 30,
         topN: req.body.topN || 500,
+        ...(req.body.jobId ? { jobId: req.body.jobId } : {}),
         ...(minClusters ? { minClusters } : {}),
         ...(abundanceThreshold ? { abundanceThreshold } : {}),
         ...(selectionCriterion ? { selectionCriterion } : {}),
