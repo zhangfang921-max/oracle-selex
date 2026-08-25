@@ -1032,6 +1032,14 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
         'kmerSize': k,
         'variableLen': int(avg_len),
         'n': n,
+        # --- transparency: expose the search space that produced the winner ---
+        'selectionCriterion': selection_criterion,
+        'minClusters': min_clusters,
+        'maxK': int(max_k),
+        'maxKCap': ('n//5' if max_k == n // 5 else
+                    ('maxClusters' if max_k == max_clusters else 'other')),
+        'kCandidates': list(coarse_ks),
+        'methodsTried': list(methods_to_try),
     }
 
     # === Phase 2: assign low-abundance sequences to nearest cluster centroid ===
@@ -1560,12 +1568,15 @@ class AnalysisHandler(BaseHTTPRequestHandler):
 
         # Step 1.5: TopN truncation (prevent OOM from large distance matrix)
         top_n = data.get('topN', 500)
+        n_input_unique = len(sequences)
+        n_excluded_by_topn = 0
         if len(sequences) > top_n:
             # Sort by totalReads descending and take top N
             indices = sorted(range(len(sequences)), key=lambda i: total_reads[i], reverse=True)[:top_n]
             sequences = [sequences[i] for i in indices]
             total_reads = [total_reads[i] for i in indices]
             merged['roundReads'] = [merged['roundReads'][i] for i in indices]
+            n_excluded_by_topn = n_input_unique - len(sequences)
             print(f'[EnrichAnalyze] Truncated to top {top_n} by totalReads', flush=True)
 
         # Step 2: Cluster (reuse optimal_clustering)
@@ -1587,6 +1598,13 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         # Step 3: Enrichment (fold-change + direction)
         enrichment = compute_cluster_enrichment(result['clusterIds'], merged)
 
+        # Permutation p-values are indexed by sorted(unique labels) = ascending
+        # 1-based cluster ID, i.e. the same order as every enrichment array.
+        # null_distributions is dropped: K x nPerm floats, useless to the UI.
+        perm = result.get('permutation')
+        if perm:
+            perm = {kk: vv for kk, vv in perm.items() if kk != 'null_distributions'}
+
         return {
             'success': True,
             'clusterIds': result['clusterIds'],
@@ -1600,6 +1618,27 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             'enrichment': enrichment,
             'roundLabels': merged['roundLabels'],
             'n': len(sequences),
+            # --- transparency block: was computed then discarded before ---
+            'algorithmResults': result.get('algorithmResults', []),
+            'permutation': perm,
+            'nPermutations': result.get('nPermutations'),
+            'abundance': result.get('abundance'),
+            'params': {
+                'topN': top_n,
+                'nInputUnique': n_input_unique,
+                'nExcludedByTopN': n_excluded_by_topn,
+                'kmerSize': result.get('kmerSize'),
+                'variableLen': result.get('variableLen', 0),
+                'selectionCriterion': result.get('selectionCriterion'),
+                'minClusters': result.get('minClusters'),
+                'maxClusters': data.get('maxClusters', 30),
+                'maxK': result.get('maxK'),
+                'maxKCap': result.get('maxKCap'),
+                'kCandidates': result.get('kCandidates', []),
+                'methodsTried': result.get('methodsTried', []),
+                'abundanceWeighted': False,
+                'abundanceThreshold': data.get('abundanceThreshold', 0),
+            },
         }
 
     def do_OPTIONS(self):
