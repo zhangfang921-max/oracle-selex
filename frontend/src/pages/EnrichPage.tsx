@@ -90,6 +90,8 @@ interface SeqRecord {
   cluster: number | null
 }
 
+type SortKey = 'share' | 'fold' | 'size' | 'p' | 'id'
+
 // Above this many unique sequences the per-sequence index is restricted to the
 // clustered subset, otherwise the Map alone would blow up the tab.
 const INDEX_LIMIT = 300000
@@ -234,6 +236,10 @@ export default function EnrichPage() {
   const [query, setQuery] = useState('')
   const [selectedSeq, setSelectedSeq] = useState<string | null>(null)
   const [showMethod, setShowMethod] = useState(false)
+  // Default ordering is aggregate share of the final round: 'which family owns
+  // the final library'. Fold change is available but ranks a 1 -> 20 read jump
+  // above a family that actually took over the pool.
+  const [sortKey, setSortKey] = useState<SortKey>('share')
 
   const addRound = () => setRounds([...rounds, { file: null, round: `R${rounds.length + 1}` }])
 
@@ -370,6 +376,45 @@ export default function EnrichPage() {
     return { records, members, restricted, totalUnique: seen.size }
   }, [result, roundData])
 
+  // Cluster-level abundance metrics. All of these come from data already on hand:
+  // the trajectory endpoint is the aggregate share of the final round, and the
+  // per-sequence index gives the within-cluster distribution.
+  //   share    = sum of member shares in the final round  (= aggregate RPM / 1e4)
+  //   medShare = median member share, "how rich is a typical member"
+  //   top1     = largest member as % of the cluster, i.e. concentration:
+  //              ~100% means one sequence carries the cluster, ~100/size means
+  //              every member is enriched together
+  const clusterStats = useMemo(() => {
+    if (!result) return null
+    const traj = result.enrichment.clusterTrajectories
+    const out = new Map<number, { share: number; top1: number; medShare: number; size: number }>()
+    for (let cid = 1; cid <= result.numClusters; cid++) {
+      const t = traj?.[cid - 1]
+      const aggRpm = t && t.length ? t[t.length - 1] : 0
+      const members = seqIndex?.members.get(cid)
+      let top1 = NaN
+      let medShare = NaN
+      if (members && members.length && aggRpm > 0) {
+        const lastRpm = members
+          .map(s => {
+            const r = seqIndex?.records.get(s)
+            return r ? r.rpm[r.rpm.length - 1] : 0
+          })
+          .sort((a, b) => b - a)
+        top1 = (100 * lastRpm[0]) / aggRpm
+        const mid = Math.floor(lastRpm.length / 2)
+        medShare = (lastRpm.length % 2 ? lastRpm[mid] : (lastRpm[mid - 1] + lastRpm[mid]) / 2) / 1e4
+      }
+      out.set(cid, {
+        share: aggRpm / 1e4,
+        top1,
+        medShare,
+        size: members ? members.length : 0,
+      })
+    }
+    return out
+  }, [result, seqIndex])
+
   // Search: exact match first, substring fallback (ranked by total reads).
   const search = useMemo(() => {
     if (!seqIndex) return null
@@ -402,8 +447,10 @@ export default function EnrichPage() {
     const enr = result.enrichment
     const perm = result.permutation
     const head = [
-      'sequence', 'length', 'cluster', 'cluster_size', 'cluster_fold',
-      'cluster_direction', 'cluster_monotonic', 'cluster_perm_p', 'rank_in_cluster',
+      'sequence', 'length', 'cluster', 'cluster_size',
+      'cluster_share_last_pct', 'cluster_member_share_median_pct', 'cluster_top1_pct',
+      'cluster_fold', 'cluster_direction', 'cluster_monotonic', 'cluster_perm_p',
+      'rank_in_cluster',
       ...labels.map(l => `reads_${l}`),
       ...labels.map(l => `rpm_${l}`),
       'total_reads', 'own_fold', 'own_direction', 'in_clustering',
@@ -414,13 +461,17 @@ export default function EnrichPage() {
     for (const s of ordered) {
       const rec = seqIndex.records.get(s) as SeqRecord
       const cid = rec.cluster
-      let cpart: (string | number)[] = ['', '', '', '', '', '', '']
+      let cpart: (string | number)[] = ['', '', '', '', '', '', '', '', '', '']
       if (cid !== null) {
         const i = cid - 1
         const list = seqIndex.members.get(cid) || []
+        const cs = clusterStats?.get(cid)
         cpart = [
           cid,
           list.length,
+          cs ? cs.share.toFixed(6) : '',
+          cs && isFinite(cs.medShare) ? cs.medShare.toFixed(6) : '',
+          cs && isFinite(cs.top1) ? cs.top1.toFixed(2) : '',
           (enr.clusterFoldChanges[i] ?? 0).toFixed(4),
           enr.clusterDirections[i] ?? '',
           enr.clusterMonotonic?.[i] ? 'yes' : 'no',
@@ -448,6 +499,29 @@ export default function EnrichPage() {
   }
 
   const labels = result ? (result.enrichment.roundLabels || result.roundLabels) : []
+  const lastLabel = labels.length ? labels[labels.length - 1] : ''
+
+  // Sortable column header. Clicking sets the ordering key; the active one is
+  // marked so the table never silently reorders on you.
+  const SortTh = ({ k, label, hint, width }: {
+    k: SortKey; label: string; hint?: string; width?: number
+  }) => (
+    <th style={{ padding: '8px 12px', fontWeight: 600, width }} title={hint}>
+      <button
+        onClick={() => setSortKey(k)}
+        className="transition-colors"
+        style={{
+          fontWeight: 600,
+          textDecoration: 'underline',
+          textDecorationStyle: 'dotted',
+          textUnderlineOffset: 3,
+          color: sortKey === k ? 'var(--primary)' : 'inherit',
+        }}
+      >
+        {label}{sortKey === k ? ' ↓' : ''}
+      </button>
+    </th>
+  )
 
   // Detail card for one sequence: cluster assignment + its own trajectory.
   const renderSeqDetail = (s: string) => {
@@ -652,6 +726,77 @@ export default function EnrichPage() {
                 </span>
               </div>
 
+              {/* Sequence lookup */}
+              {seqIndex && (
+                <div className="rounded-lg border border-border/40" style={{ padding: '12px 14px', marginBottom: 20 }}>
+                  <div className="flex items-center" style={{ gap: 8 }}>
+                    <Search size={14} className="text-muted-foreground" />
+                    <input
+                      type="text"
+                      value={query}
+                      onChange={e => { setQuery(e.target.value); setSelectedSeq(null) }}
+                      placeholder="Paste a full sequence, or a motif / fragment (≥4 nt) to search"
+                      className="flex-1 rounded border border-border/50 bg-transparent font-mono"
+                      style={{ padding: '6px 8px', fontSize: 'var(--font-size-tiny)' }}
+                    />
+                    {query && (
+                      <button onClick={() => { setQuery(''); setSelectedSeq(null) }}
+                        className="text-muted-foreground hover:text-foreground" title="Clear">
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', marginTop: 6 }}>
+                    Searches all {seqIndex.totalUnique.toLocaleString()} unique sequences in the uploaded rounds
+                    {seqIndex.restricted ? ' (library too large: index restricted to clustered sequences)' : ''},
+                    including those excluded by topN. Exact match first, otherwise substring.
+                  </p>
+
+                  {search && search.kind === 'none' && (
+                    <div className="text-amber-600" style={{ fontSize: 'var(--font-size-small)', marginTop: 8 }}>
+                      Not present in any round — this sequence does not occur in the uploaded files at all.
+                    </div>
+                  )}
+
+                  {search && search.kind === 'exact' && renderSeqDetail(search.hits[0])}
+
+                  {search && search.kind === 'substr' && (
+                    <div style={{ marginTop: 8 }}>
+                      <div className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', marginBottom: 4 }}>
+                        No exact match. {search.totalHits.toLocaleString()} sequences contain this fragment
+                        {search.totalHits > SUBSTR_HITS ? ` (showing top ${SUBSTR_HITS} by total reads)` : ''} — click one to inspect.
+                      </div>
+                      <div style={{ maxHeight: 150, overflow: 'auto' }}>
+                        {search.hits.map(s => {
+                          const rec = seqIndex.records.get(s) as SeqRecord
+                          return (
+                            <button
+                              key={s}
+                              onClick={() => focusSeq(s)}
+                              className={`flex items-center w-full hover:bg-muted/30 transition-colors rounded ${selectedSeq === s ? 'bg-muted/40' : ''}`}
+                              style={{ gap: 10, padding: '2px 4px', textAlign: 'left' }}
+                            >
+                              <span className="font-mono tabular-nums text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', width: 62, flexShrink: 0 }}>
+                                {rec.cluster !== null ? `#${rec.cluster}` : '—'}
+                              </span>
+                              <span className="tabular-nums text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', width: 78, flexShrink: 0 }}>
+                                {rec.total.toLocaleString()} rd
+                              </span>
+                              <span className="tabular-nums" style={{ fontSize: 'var(--font-size-tiny)', width: 62, flexShrink: 0 }}>
+                                {fmtFold(rec.fold)}
+                              </span>
+                              <span className="font-mono" style={{ fontSize: 'var(--font-size-tiny)', wordBreak: 'break-all' }}>{s}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                      {selectedSeq && renderSeqDetail(selectedSeq)}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Silhouette badge + CSV export */}
               <div className="flex items-center justify-between mb-4" style={{ gap: 10 }}>
                 <div className="flex items-center" style={{ gap: 10 }}>
@@ -764,77 +909,6 @@ export default function EnrichPage() {
                 </div>
               )}
 
-              {/* Sequence lookup */}
-              {seqIndex && (
-                <div className="rounded-lg border border-border/40" style={{ padding: '12px 14px', marginBottom: 20 }}>
-                  <div className="flex items-center" style={{ gap: 8 }}>
-                    <Search size={14} className="text-muted-foreground" />
-                    <input
-                      type="text"
-                      value={query}
-                      onChange={e => { setQuery(e.target.value); setSelectedSeq(null) }}
-                      placeholder="Paste a full sequence, or a motif / fragment (≥4 nt) to search"
-                      className="flex-1 rounded border border-border/50 bg-transparent font-mono"
-                      style={{ padding: '6px 8px', fontSize: 'var(--font-size-tiny)' }}
-                    />
-                    {query && (
-                      <button onClick={() => { setQuery(''); setSelectedSeq(null) }}
-                        className="text-muted-foreground hover:text-foreground" title="Clear">
-                        <X size={14} />
-                      </button>
-                    )}
-                  </div>
-
-                  <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', marginTop: 6 }}>
-                    Searches all {seqIndex.totalUnique.toLocaleString()} unique sequences in the uploaded rounds
-                    {seqIndex.restricted ? ' (library too large: index restricted to clustered sequences)' : ''},
-                    including those excluded by topN. Exact match first, otherwise substring.
-                  </p>
-
-                  {search && search.kind === 'none' && (
-                    <div className="text-amber-600" style={{ fontSize: 'var(--font-size-small)', marginTop: 8 }}>
-                      Not present in any round — this sequence does not occur in the uploaded files at all.
-                    </div>
-                  )}
-
-                  {search && search.kind === 'exact' && renderSeqDetail(search.hits[0])}
-
-                  {search && search.kind === 'substr' && (
-                    <div style={{ marginTop: 8 }}>
-                      <div className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', marginBottom: 4 }}>
-                        No exact match. {search.totalHits.toLocaleString()} sequences contain this fragment
-                        {search.totalHits > SUBSTR_HITS ? ` (showing top ${SUBSTR_HITS} by total reads)` : ''} — click one to inspect.
-                      </div>
-                      <div style={{ maxHeight: 150, overflow: 'auto' }}>
-                        {search.hits.map(s => {
-                          const rec = seqIndex.records.get(s) as SeqRecord
-                          return (
-                            <button
-                              key={s}
-                              onClick={() => focusSeq(s)}
-                              className={`flex items-center w-full hover:bg-muted/30 transition-colors rounded ${selectedSeq === s ? 'bg-muted/40' : ''}`}
-                              style={{ gap: 10, padding: '2px 4px', textAlign: 'left' }}
-                            >
-                              <span className="font-mono tabular-nums text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', width: 62, flexShrink: 0 }}>
-                                {rec.cluster !== null ? `#${rec.cluster}` : '—'}
-                              </span>
-                              <span className="tabular-nums text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', width: 78, flexShrink: 0 }}>
-                                {rec.total.toLocaleString()} rd
-                              </span>
-                              <span className="tabular-nums" style={{ fontSize: 'var(--font-size-tiny)', width: 62, flexShrink: 0 }}>
-                                {fmtFold(rec.fold)}
-                              </span>
-                              <span className="font-mono" style={{ fontSize: 'var(--font-size-tiny)', wordBreak: 'break-all' }}>{s}</span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                      {selectedSeq && renderSeqDetail(selectedSeq)}
-                    </div>
-                  )}
-                </div>
-              )}
-
               {/* Cross-round trajectory */}
               {result.enrichment.clusterTrajectories &&
                 result.enrichment.clusterTrajectories.length > 0 && (
@@ -877,18 +951,27 @@ export default function EnrichPage() {
               {/* Cluster table */}
               <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', marginBottom: 6 }}>
                 Cluster IDs are assigned by cluster size (unique sequences), so #1 is the largest cluster — the ID is
-                not a rank of enrichment. Rows below are ordered by fold change, highest first.
+                not a rank of enrichment. Click any underlined column header to reorder; the default is
+                Share, the aggregate percentage of the final round each cluster occupies.
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full" style={{ fontSize: 'var(--font-size-small)' }}>
                   <thead>
                     <tr className="text-left text-muted-foreground border-b border-border/50">
-                      <th style={{ padding: '8px 12px', fontWeight: 600, width: 70 }} title="ID = size rank, #1 is the largest cluster">Cluster</th>
-                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>Sequences</th>
-                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>Fold Change</th>
+                      <SortTh k="id" label="Cluster" width={72}
+                        hint="Cluster ID is a size rank (#1 = most unique sequences), not an enrichment rank. Click to order by ID." />
+                      <SortTh k="size" label="Sequences"
+                        hint="Number of unique sequences in the cluster" />
+                      <SortTh k="share" label={`Share ${lastLabel}`}
+                        hint="Aggregate share of the final round: sum of member read percentages. This is the default ordering." />
+                      <SortTh k="fold" label="Fold Change"
+                        hint="Final-round share divided by first-round share, on depth-normalised abundance" />
                       <th style={{ padding: '8px 12px', fontWeight: 600 }}>Direction</th>
+                      <th style={{ padding: '8px 12px', fontWeight: 600 }}
+                        title="Concentration: the largest member as a percentage of the whole cluster. Near 100% means a single sequence carries the cluster; near 100/size means every member is enriched together.">Top1</th>
                       {result.permutation?.p_values && (
-                        <th style={{ padding: '8px 12px', fontWeight: 600 }} title="Permutation test on cluster compactness">p (perm)</th>
+                        <SortTh k="p" label="p (perm)"
+                          hint="Permutation test on cluster compactness. Click to order by p, smallest first." />
                       )}
                       <th style={{ padding: '8px 12px', fontWeight: 600 }}>Members per round</th>
                     </tr>
@@ -903,11 +986,23 @@ export default function EnrichPage() {
                       })
                       const cids = Object.keys(groups).map(Number)
                         .sort((a, b) => {
-                          const fcA = result.enrichment.clusterFoldChanges[a - 1]
-                          const fcB = result.enrichment.clusterFoldChanges[b - 1]
-                          return fcB - fcA  // descending
+                          if (sortKey === 'id') return a - b
+                          if (sortKey === 'size') {
+                            return (groups[b].length - groups[a].length) || (a - b)
+                          }
+                          if (sortKey === 'fold') {
+                            return result.enrichment.clusterFoldChanges[b - 1]
+                              - result.enrichment.clusterFoldChanges[a - 1]
+                          }
+                          if (sortKey === 'p') {
+                            const pA = result.permutation?.p_values?.[a - 1] ?? 1
+                            const pB = result.permutation?.p_values?.[b - 1] ?? 1
+                            return pA - pB  // ascending: most significant first
+                          }
+                          // 'share' (default): aggregate share of the final round
+                          return (clusterStats?.get(b)?.share ?? 0) - (clusterStats?.get(a)?.share ?? 0)
                         })
-                      const nCols = result.permutation?.p_values ? 6 : 5
+                      const nCols = result.permutation?.p_values ? 8 : 7
 
                       return cids.map((cid) => {
                         // Members sorted by total reads when the per-sequence index is
@@ -921,6 +1016,7 @@ export default function EnrichPage() {
                         const isMono = result.enrichment.clusterMonotonic?.[idx]
                         const pVal = result.permutation?.p_values?.[idx]
                         const isSig = result.permutation?.significant?.[idx]
+                        const st = clusterStats?.get(cid)
                         const isExpanded = expandedCluster === cid
                         const hasHit = selectedSeq
                           ? seqIndex?.records.get(selectedSeq)?.cluster === cid
@@ -941,6 +1037,14 @@ export default function EnrichPage() {
                                 <span className="text-muted-foreground">{seqs.length} seqs {isExpanded ? '▾' : '▸'}</span>
                               </td>
                               <td style={{ padding: '10px 12px' }}>
+                                <span className="font-semibold tabular-nums"
+                                  title={st && isFinite(st.medShare)
+                                    ? `median member share ${st.medShare < 0.01 ? st.medShare.toExponential(1) : st.medShare.toFixed(3)}%`
+                                    : undefined}>
+                                  {st ? (st.share >= 0.01 ? st.share.toFixed(2) : st.share.toExponential(1)) + '%' : '—'}
+                                </span>
+                              </td>
+                              <td style={{ padding: '10px 12px' }}>
                                 <span className={`font-bold tabular-nums ${
                                   dir === 'up' ? 'text-emerald-600' :
                                   dir === 'down' ? 'text-red-500' :
@@ -953,6 +1057,18 @@ export default function EnrichPage() {
                                 <span className="flex items-center" style={{ gap: 4 }}>
                                   <DirectionIcon direction={dir} />
                                   <span className="capitalize">{dir}</span>
+                                </span>
+                              </td>
+                              <td style={{ padding: '10px 12px' }}>
+                                <span className={`tabular-nums ${st && st.top1 > 80 ? 'text-amber-600' : 'text-muted-foreground'}`}
+                                  title={st && isFinite(st.top1)
+                                    ? (st.top1 > 80
+                                        ? 'One sequence carries this cluster — treat it as a single hit, not a family'
+                                        : 'Members are enriched together — family-level signal')
+                                    : 'Needs the per-sequence index'}>
+                                  {st && isFinite(st.top1)
+                                    ? (st.top1 >= 99.5 ? '>99%' : st.top1.toFixed(0) + '%')
+                                    : '—'}
                                 </span>
                               </td>
                               {result.permutation?.p_values && (
