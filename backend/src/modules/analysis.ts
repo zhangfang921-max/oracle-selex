@@ -698,10 +698,24 @@ analysisRouter.post('/enrich/analyze', async (req: Request, res: Response) => {
     const json = await resp.json()
     res.json(json)
   } catch (err: any) {
-    const isConnRefused = err.message?.includes('ECONNREFUSED') || err.message?.includes('fetch failed')
-    const msg = isConnRefused
-      ? 'Analysis service (port 4003) is not running.'
-      : `Enrichment error: ${err.message}`
+    // Distinguish the three failure modes. Reporting every fetch failure as
+    // "service is not running" sent the user chasing a dead service that was
+    // in fact alive; the real cause was an oversized request that never
+    // finished (large topN, hundreds of thousands of merged sequences).
+    const raw = String(err?.message || err)
+    const aborted = err?.name === 'AbortError' || raw.includes('aborted')
+    const refused = raw.includes('ECONNREFUSED')
+    let msg: string
+    if (refused) {
+      msg = 'Analysis service (port 4003) is not running. Please restart the application.'
+    } else if (aborted) {
+      msg = 'Analysis timed out after 300s. The request is too large for one pass: '
+        + 'lower TopN (500-1000 is usually enough) or pre-filter low-count reads.'
+      } else {
+      msg = 'The analysis service accepted the request but the connection dropped before '
+        + 'it finished (likely an oversized request, or a 100s gateway timeout). '
+        + `Lower TopN and retry. Underlying error: ${raw}`
+    }
     res.status(503).json({ success: false, message: msg })
   }
 })

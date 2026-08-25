@@ -684,13 +684,19 @@ export default function EnrichPage() {
             <div className="flex items-center mt-4" style={{ gap: 12 }}>
               <label className="text-muted-foreground flex items-center" style={{ gap: 6, fontSize: 'var(--font-size-small)' }}>
                 <span>TopN:</span>
-                <input type="number" min={50} max={5000} step={50} value={topN}
+                <input type="number" min={50} max={2000} step={50} value={topN}
                   onChange={e => setTopN(parseInt(e.target.value) || 500)}
                   className="rounded border border-border/50 bg-transparent text-center font-mono"
                   style={{ width: 72, padding: '4px 6px', fontSize: 'var(--font-size-small)' }} />
               </label>
               <span className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)' }}>
                 sequences retained before clustering, ranked by total reads across rounds
+                {topN > 1000 && (
+                  <span className="text-amber-600" style={{ marginLeft: 6, fontWeight: 600 }}>
+                    · {topN} takes roughly {Math.round(14 + (topN / 500) * 9)}s or more; 500-1000 is
+                    usually enough, and clustering cost grows faster than linearly
+                  </span>
+                )}
               </span>
             </div>
 
