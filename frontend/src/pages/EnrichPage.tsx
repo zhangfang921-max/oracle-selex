@@ -236,6 +236,12 @@ export default function EnrichPage() {
             <p className="text-muted-foreground mb-6" style={{ fontSize: 'var(--font-size-small)' }}>
               Upload FASTQ or FASTA files for each round. Sequences are matched across rounds by exact match. Sequences absent in a round are treated as zero reads.
             </p>
+            <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-small)', marginBottom: 18 }}>
+              <strong>Order matters:</strong> list rounds from earliest to latest, so the first box is the earliest
+              round and the last box is the final round. Fold change is computed as last round over first round on
+              depth-normalised abundance, so uploading the rounds in reverse inverts every result. Round labels are
+              free text, rename them to match your own scheme (R0, R3, cycle5 ...) without changing the order.
+            </p>
 
             {rounds.map((r, idx) => (
               <div key={idx} className="flex items-center rounded-lg border border-border/30 mb-3"
@@ -361,7 +367,7 @@ export default function EnrichPage() {
                       <th style={{ padding: '8px 12px', fontWeight: 600 }}>Sequences</th>
                       <th style={{ padding: '8px 12px', fontWeight: 600 }}>Fold Change</th>
                       <th style={{ padding: '8px 12px', fontWeight: 600 }}>Direction</th>
-                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>Rounds</th>
+                      <th style={{ padding: '8px 12px', fontWeight: 600 }}>Members per round</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -384,6 +390,9 @@ export default function EnrichPage() {
                         const idx = cid - 1  // enrichment arrays are 0-indexed
                         const fc = result.enrichment.clusterFoldChanges[idx]
                         const dir = result.enrichment.clusterDirections[idx]
+                        const perRound = result.enrichment.clusterMemberCounts?.[idx]
+                        const traj = result.enrichment.clusterTrajectories?.[idx]
+                        const isMono = result.enrichment.clusterMonotonic?.[idx]
                         const isExpanded = expandedCluster === cid
 
                         return (
@@ -414,7 +423,29 @@ export default function EnrichPage() {
                                 </span>
                               </td>
                               <td style={{ padding: '10px 12px' }}>
-                                <span className="text-muted-foreground">{result.enrichment.roundLabels.join(' → ')}</span>
+                                {perRound && perRound.length > 0 ? (
+                                  <span
+                                    className="text-muted-foreground tabular-nums"
+                                    title={
+                                      traj
+                                        ? (result.enrichment.roundLabels || result.roundLabels)
+                                            .map((lbl, ri) => `${lbl}: ${perRound[ri] ?? 0} members, ${Math.round(traj[ri] ?? 0).toLocaleString()} RPM`)
+                                            .join('\n')
+                                        : undefined
+                                    }
+                                  >
+                                    {perRound.join(' → ')}
+                                    {isMono && (
+                                      <span className="text-emerald-600" style={{ marginLeft: 6, fontWeight: 600 }} title="Monotonic across rounds">
+                                        ↑
+                                      </span>
+                                    )}
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">
+                                    {(result.enrichment.roundLabels || result.roundLabels).join(' → ')}
+                                  </span>
+                                )}
                               </td>
                             </tr>
                             {isExpanded && (
