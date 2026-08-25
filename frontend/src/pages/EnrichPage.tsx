@@ -64,6 +64,8 @@ interface EnrichResult {
   }
   params?: {
     topN?: number
+    topNBy?: string
+    methodRequested?: string
     nInputUnique?: number
     nExcludedByTopN?: number
     kmerSize?: number
@@ -257,6 +259,14 @@ export default function EnrichPage() {
   const [error, setError] = useState('')
   const [expandedCluster, setExpandedCluster] = useState<number | null>(null)
   const [topN, setTopN] = useState(500)
+  // 'auto' runs the whole sweep and keeps the best (silhouette). Fixing one
+  // algorithm makes runs reproducible and comparable across samples, which
+  // matters here because the silhouette gaps between algorithms are tiny
+  // (~0.01 on weak-structure SELEX data) -- the auto winner can flip on noise.
+  const [algoMethod, setAlgoMethod] = useState('auto')
+  // Which sequences survive the topN cut. Default is the max within-round
+  // share, not the raw read sum, which is biased toward the deepest round.
+  const [topNBy, setTopNBy] = useState('max_share')
   const [query, setQuery] = useState('')
   const [selectedSeq, setSelectedSeq] = useState<string | null>(null)
   const [showMethod, setShowMethod] = useState(false)
@@ -368,7 +378,13 @@ export default function EnrichPage() {
       const resp = await fetch('/api/analysis/enrich/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rounds: parsedRounds, topN, jobId }),
+        body: JSON.stringify({
+          rounds: parsedRounds,
+          topN,
+          jobId,
+          topNBy,
+          ...(algoMethod !== 'auto' ? { method: algoMethod } : {}),
+        }),
       })
 
       console.log(`[Enrich] API response: ${resp.status} ${resp.statusText}`)
@@ -774,7 +790,9 @@ export default function EnrichPage() {
                   style={{ width: 72, padding: '4px 6px', fontSize: 'var(--font-size-small)' }} />
               </label>
               <span className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)' }}>
-                sequences retained before clustering, ranked by total reads across rounds
+                sequences retained before clustering, ranked by{' '}
+                {topNBy === 'total_reads' ? 'raw read sum (depth-biased)'
+                  : topNBy === 'last_share' ? 'final-round share' : 'max within-round share'}
                 {topN > 1000 && (
                   <span className="text-amber-600" style={{ marginLeft: 6, fontWeight: 600 }}>
                     · {topN} takes roughly {Math.round(14 + (topN / 500) * 9)}s or more; 500-1000 is
@@ -783,6 +801,44 @@ export default function EnrichPage() {
                 )}
               </span>
             </div>
+
+            <div className="flex items-center mt-3" style={{ gap: 18, flexWrap: 'wrap' }}>
+              <label className="text-muted-foreground flex items-center" style={{ gap: 6, fontSize: 'var(--font-size-small)' }}>
+                <span>Algorithm:</span>
+                <select value={algoMethod} onChange={e => setAlgoMethod(e.target.value)}
+                  className="rounded border border-border/50 bg-background"
+                  style={{ padding: '4px 6px', fontSize: 'var(--font-size-small)' }}>
+                  <option value="auto">auto (sweep all, keep best silhouette)</option>
+                  <option value="kmeans">kmeans (fixed)</option>
+                  <option value="hierarchical">hierarchical (average + ward)</option>
+                  <option value="gmm">gmm (fixed)</option>
+                  <option value="spectral">spectral (fixed)</option>
+                  <option value="hdbscan">hdbscan (fixed)</option>
+                  <option value="dbscan">dbscan (fixed)</option>
+                </select>
+              </label>
+              <label className="text-muted-foreground flex items-center" style={{ gap: 6, fontSize: 'var(--font-size-small)' }}>
+                <span>Rank TopN by:</span>
+                <select value={topNBy} onChange={e => setTopNBy(e.target.value)}
+                  className="rounded border border-border/50 bg-background"
+                  style={{ padding: '4px 6px', fontSize: 'var(--font-size-small)' }}>
+                  <option value="max_share">max within-round share</option>
+                  <option value="last_share">final-round share</option>
+                  <option value="total_reads">raw read sum (legacy, depth-biased)</option>
+                </select>
+              </label>
+            </div>
+            <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', marginTop: 6 }}>
+              {algoMethod === 'auto'
+                ? 'auto tries 6 algorithm families across a K sweep and keeps the single best fit. On weak-structure data the gap between the top algorithms is often ~0.01 silhouette, so the winner can change between runs; fix one algorithm when you need results comparable across samples or reproducible in a methods section.'
+                : `${algoMethod} is fixed: same algorithm every run, faster, and directly comparable across samples. K is still chosen by silhouette.`}
+              {' '}
+              {topNBy === 'total_reads'
+                ? 'Ranking by raw read sum favours whichever round was sequenced deepest, so families that were dominant early and then selected away tend to miss the cut.'
+                : topNBy === 'last_share'
+                ? 'Ranking by final-round share keeps only what survived, so decaying families are deliberately excluded.'
+                : 'Ranking by max within-round share keeps both risers and early dominants, so decaying families stay visible.'}
+            </p>
 
             <div style={{ marginTop: 24 }}>
               <button onClick={handleAnalyze} disabled={!allFilled || analyzing}
@@ -876,7 +932,9 @@ export default function EnrichPage() {
                   <span className="font-semibold text-foreground">
                     algorithm: {result.method}
                   </span>
-                  {result.algorithmResults && result.algorithmResults.length > 0
+                  {result.params?.methodRequested && result.params.methodRequested !== 'auto'
+                    ? ' (fixed)'
+                    : result.algorithmResults && result.algorithmResults.length > 0
                     ? ` (auto-selected from ${result.algorithmResults.length} fits)`
                     : ''}
                 </span>
@@ -1010,6 +1068,12 @@ export default function EnrichPage() {
                           {result.params?.maxK !== undefined
                             ? ` · K capped at ${result.params.maxK}${result.params?.maxKCap === 'n//5' ? ' by n/5' : result.params?.maxKCap === 'maxClusters' ? ' by maxClusters' : ''}`
                             : ''}
+                        </div>
+                        <div>
+                          selection: {result.params?.methodRequested === 'auto' || !result.params?.methodRequested
+                            ? 'auto sweep, best silhouette'
+                            : `fixed to ${result.params.methodRequested}`}
+                          {' '}· topN ranked by <strong>{result.params?.topNBy || 'max_share'}</strong>
                         </div>
                         <div>
                           topN: {result.params?.topN ?? topN} ·

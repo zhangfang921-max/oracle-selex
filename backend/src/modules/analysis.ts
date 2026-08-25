@@ -707,6 +707,7 @@ analysisRouter.post('/enrich/analyze', async (req: Request, res: Response) => {
         method: method || 'auto',
         maxClusters: maxClusters || 30,
         topN: req.body.topN || 500,
+        ...(req.body.topNBy ? { topNBy: req.body.topNBy } : {}),
         ...(req.body.jobId ? { jobId: req.body.jobId } : {}),
         ...(minClusters ? { minClusters } : {}),
         ...(abundanceThreshold ? { abundanceThreshold } : {}),

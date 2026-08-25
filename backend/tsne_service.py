@@ -1807,14 +1807,41 @@ class AnalysisHandler(BaseHTTPRequestHandler):
                   % (top_n_requested, top_n, TOPN_CEILING), flush=True)
         n_input_unique = len(sequences)
         n_excluded_by_topn = 0
+        # Which sequences survive the cut is a sampling decision, and the old
+        # key -- the raw read sum across rounds -- is dominated by whichever
+        # round was sequenced deepest. A sequence that is merely mid-abundance
+        # in a deep final round outranks one that was dominant in a shallow
+        # first round and has since been selected away, so decaying families
+        # were systematically under-sampled.
+        #   max_share  (default): max over rounds of the within-round share.
+        #                         Keeps both risers and early dominants.
+        #   last_share          : share in the final round only. Use when the
+        #                         only question is what survived.
+        #   total_reads         : the old, depth-biased behaviour. Kept for
+        #                         reproducing earlier runs.
+        top_n_by = data.get('topNBy', 'max_share')
+        if top_n_by not in ('max_share', 'last_share', 'total_reads'):
+            top_n_by = 'max_share'
         if len(sequences) > top_n:
-            # Sort by totalReads descending and take top N
-            indices = sorted(range(len(sequences)), key=lambda i: total_reads[i], reverse=True)[:top_n]
+            rr = merged['roundReads']
+            depths = merged['roundTotals']
+            n_r = len(depths)
+            if top_n_by == 'total_reads':
+                def _rank_key(i):
+                    return total_reads[i]
+            elif top_n_by == 'last_share':
+                def _rank_key(i):
+                    return (rr[i][-1] / depths[-1]) if depths[-1] else 0.0
+            else:
+                def _rank_key(i):
+                    return max((rr[i][k] / depths[k]) if depths[k] else 0.0
+                               for k in range(n_r))
+            indices = sorted(range(len(sequences)), key=_rank_key, reverse=True)[:top_n]
             sequences = [sequences[i] for i in indices]
             total_reads = [total_reads[i] for i in indices]
             merged['roundReads'] = [merged['roundReads'][i] for i in indices]
             n_excluded_by_topn = n_input_unique - len(sequences)
-            print(f'[EnrichAnalyze] Truncated to top {top_n} by totalReads', flush=True)
+            print(f'[EnrichAnalyze] Truncated to top {top_n} by {top_n_by}', flush=True)
 
         # Step 2: Cluster (reuse optimal_clustering)
         result = compute_optimal_clustering(
@@ -1868,8 +1895,10 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             'abundance': result.get('abundance'),
             'params': {
                 'topN': top_n,
+                'topNBy': top_n_by,
                 'topNRequested': top_n_requested,
                 'topNCeiling': TOPN_CEILING,
+                'methodRequested': data.get('method', 'auto'),
                 'nInputUnique': n_input_unique,
                 'nExcludedByTopN': n_excluded_by_topn,
                 'kmerSize': result.get('kmerSize'),
