@@ -791,7 +791,13 @@ def merge_cross_round_data(rounds: List[dict]) -> dict:
             "totalReads": [1050, 300, 115],
             "roundLabels": ["R1", "R3", "R5"],
             "roundReads": [[50, 200, 800], [300, 0, 0], [100, 15, 0]],
+            "roundTotals": [450, 215, 800],   # sequencing depth per round
         }
+
+    roundTotals is the total read count of each round and is required for
+    cross-round comparison: rounds are sequenced to different depths, so raw
+    counts are not comparable and must be normalised (see
+    compute_cluster_enrichment).
     """
     # Build per-sequence data
     seq_data = {}  # seq -> {read_counts_per_round, total}
@@ -813,68 +819,139 @@ def merge_cross_round_data(rounds: List[dict]) -> dict:
     total_reads = [seq_data[s]["total"] for s in sequences]
     round_reads = [seq_data[s]["round_reads"] for s in sequences]
 
+    # Sequencing depth per round, summed over every sequence seen in that round.
+    round_totals = [0] * len(rounds)
+    for rr in round_reads:
+        for ri, c in enumerate(rr):
+            round_totals[ri] += c
+
     return {
         "sequences": sequences,
         "totalReads": total_reads,
         "roundLabels": round_labels,
         "roundReads": round_reads,
+        "roundTotals": round_totals,
     }
 
 
 def compute_cluster_enrichment(cluster_labels: list, merged: dict) -> dict:
     """
-    Compute per-cluster fold-change and enrichment direction across rounds.
+    Compute per-cluster enrichment trajectory, fold change and direction.
+
+    Cross-round comparison requires depth normalisation: each round is
+    sequenced to a different depth, so raw read counts are not comparable.
+    Abundance is therefore expressed as RPM (reads per million) within each
+    round before anything is compared.
+
+    Fold change is computed from cluster-level aggregate abundance
+    (sum of member RPM), not as the mean of per-sequence ratios: a ratio mean
+    is dominated by single extreme members and is not a cluster-level quantity.
 
     Args:
-        cluster_labels: list of cluster IDs (1-based) for each sequence in merged["sequences"]
+        cluster_labels: cluster IDs (1-based) for each sequence in merged["sequences"]
         merged: output from merge_cross_round_data()
 
     Returns:
         {
-            "clusterFoldChanges": [1.5, 0.2, ...],   # per-cluster mean fold-change
-            "clusterDirections": ["up", "down", ...], # "up" / "stable" / "down"
+            "clusterFoldChanges": [1.5, 0.2, ...],      # last/first, depth-normalised
+            "clusterDirections": ["up", "down", ...],   # up / stable / down
+            "clusterTrajectories": [[...], ...],        # per cluster, RPM per round
+            "clusterMemberCounts": [[...], ...],        # per cluster, members seen per round
+            "clusterMonotonic": [True, False, ...],     # non-decreasing across rounds
+            "clusterSizes": [12, 7, ...],
             "roundLabels": ["R1", "R3", "R5"],
+            "roundTotals": [450, 215, 800],
+            "normalization": "rpm",
         }
     """
     import numpy as np
     from collections import defaultdict
 
     round_reads = merged["roundReads"]
-    n_rounds = len(merged["roundLabels"])
+    round_labels = merged["roundLabels"]
+    n_rounds = len(round_labels)
 
-    # Group sequences by cluster
+    # Sequencing depth per round. Fall back to recomputing when absent so this
+    # function stays usable with older callers.
+    round_totals = merged.get("roundTotals")
+    if not round_totals or len(round_totals) != n_rounds:
+        round_totals = [0] * n_rounds
+        for rr in round_reads:
+            for ri, c in enumerate(rr):
+                round_totals[ri] += c
+
+    def to_rpm(count, ri):
+        depth = round_totals[ri]
+        if depth <= 0:
+            return 0.0
+        return (count / depth) * 1e6
+
+    # Group sequence indices by cluster
     cluster_seqs = defaultdict(list)
     for i, lbl in enumerate(cluster_labels):
         cluster_seqs[lbl].append(i)
 
     fold_changes = []
     directions = []
+    trajectories = []
+    member_counts = []
+    monotonic_flags = []
+    cluster_sizes = []
+
+    # Pseudocount on the RPM scale: half the smallest non-zero RPM step, i.e.
+    # the RPM value a single read would have in the shallowest round. Using a
+    # bare 1.0 here would be arbitrary once values are normalised.
+    positive_depths = [d for d in round_totals if d > 0]
+    if positive_depths:
+        pseudo = (1.0 / max(positive_depths)) * 1e6 * 0.5
+    else:
+        pseudo = 1e-6
 
     for cid in sorted(cluster_seqs.keys()):
         indices = cluster_seqs[cid]
-        # For each sequence, compute fold-change (last round / first round)
-        # Use pseudocount of 1 to avoid division by zero
-        seq_fc = []
-        for idx in indices:
-            rr = round_reads[idx]
-            first = rr[0] if rr[0] > 0 else 1
-            last = rr[-1] if rr[-1] > 0 else 1
-            fc = last / first
-            seq_fc.append(fc)
+        cluster_sizes.append(len(indices))
 
-        mean_fc = float(np.mean(seq_fc))
-        fold_changes.append(mean_fc)
+        # Cluster aggregate abundance per round (depth-normalised)
+        traj = []
+        present = []
+        for ri in range(n_rounds):
+            total_rpm = 0.0
+            seen = 0
+            for idx in indices:
+                c = round_reads[idx][ri]
+                if c > 0:
+                    seen += 1
+                    total_rpm += to_rpm(c, ri)
+            traj.append(round(total_rpm, 4))
+            present.append(seen)
 
-        # Direction: up (>2x), down (<0.5x), stable (otherwise)
-        if mean_fc > 2.0:
+        trajectories.append(traj)
+        member_counts.append(present)
+
+        first = traj[0]
+        last = traj[-1]
+        fc = (last + pseudo) / (first + pseudo)
+        fold_changes.append(round(float(fc), 4))
+
+        # Direction: up (>2x), down (<0.5x), stable otherwise
+        if fc > 2.0:
             directions.append("up")
-        elif mean_fc < 0.5:
+        elif fc < 0.5:
             directions.append("down")
         else:
             directions.append("stable")
 
+        # Monotonic non-decreasing across rounds = sustained selection signal
+        monotonic_flags.append(bool(all(traj[i] <= traj[i + 1] for i in range(len(traj) - 1))))
+
     return {
         "clusterFoldChanges": fold_changes,
         "clusterDirections": directions,
-        "roundLabels": merged["roundLabels"],
+        "clusterTrajectories": trajectories,
+        "clusterMemberCounts": member_counts,
+        "clusterMonotonic": monotonic_flags,
+        "clusterSizes": cluster_sizes,
+        "roundLabels": round_labels,
+        "roundTotals": round_totals,
+        "normalization": "rpm",
     }
