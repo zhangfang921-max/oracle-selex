@@ -1657,7 +1657,23 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             return {'success': False, 'message': 'Need at least 3 unique sequences after merge'}
 
         # Step 1.5: TopN truncation (prevent OOM from large distance matrix)
-        top_n = data.get('topN', 500)
+        # Hard ceiling, because the cost is O(n^2) in memory: the n x n cosine
+        # distance matrix alone is n^2 x 8 bytes, and measured peak RSS on this
+        # host is 335 MB at n=2000, 569 MB at n=3000, 1414 MB at n=5000 (2.5x
+        # the n, 4.2x the memory). The service is now threaded, so concurrent
+        # requests add up -- three n=5000 runs would be ~4.2 GB. Extrapolating,
+        # n=10000 would need 5-6 GB alone and OOM-kill the process, which is
+        # exactly the failure mode that looked like "service is not running".
+        TOPN_CEILING = 5000
+        top_n_requested = data.get('topN', 500)
+        try:
+            top_n = int(top_n_requested)
+        except (TypeError, ValueError):
+            top_n = 500
+        top_n = max(10, min(top_n, TOPN_CEILING))
+        if top_n != top_n_requested:
+            print('[EnrichAnalyze] topN clamped: requested %s -> using %d (ceiling %d)'
+                  % (top_n_requested, top_n, TOPN_CEILING), flush=True)
         n_input_unique = len(sequences)
         n_excluded_by_topn = 0
         if len(sequences) > top_n:
@@ -1715,6 +1731,8 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             'abundance': result.get('abundance'),
             'params': {
                 'topN': top_n,
+                'topNRequested': top_n_requested,
+                'topNCeiling': TOPN_CEILING,
                 'nInputUnique': n_input_unique,
                 'nExcludedByTopN': n_excluded_by_topn,
                 'kmerSize': result.get('kmerSize'),
