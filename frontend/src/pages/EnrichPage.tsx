@@ -92,7 +92,7 @@ interface SeqRecord {
   cluster: number | null
 }
 
-type SortKey = 'share' | 'fold' | 'size' | 'p' | 'id'
+type SortKey = 'share' | 'fold' | 'size' | 'p' | 'id' | 'slope'
 
 // Mirrors AnalysisPage's ProgressStep so both pages read the same way.
 interface ProgressStep {
@@ -487,7 +487,7 @@ export default function EnrichPage() {
   const clusterStats = useMemo(() => {
     if (!result) return null
     const traj = result.enrichment.clusterTrajectories
-    const out = new Map<number, { share: number; top1: number; medShare: number; size: number }>()
+    const out = new Map<number, { share: number; top1: number; medShare: number; size: number; slope: number; r2: number }>()
     for (let cid = 1; cid <= result.numClusters; cid++) {
       const t = traj?.[cid - 1]
       const aggRpm = t && t.length ? t[t.length - 1] : 0
@@ -505,11 +505,41 @@ export default function EnrichPage() {
         const mid = Math.floor(lastRpm.length / 2)
         medShare = (lastRpm.length % 2 ? lastRpm[mid] : (lastRpm[mid - 1] + lastRpm[mid]) / 2) / 1e4
       }
+      // Per-round average growth: least-squares slope of log10(share) vs round
+      // index, converted back to a multiplicative factor. Uses every round, not
+      // just the first and last, and R² says how much the trajectory actually
+      // follows a steady trend -- a low R² means the fold number is not to be
+      // trusted even though it uses the same endpoints.
+      let slope = NaN
+      let r2 = NaN
+      if (t && t.length >= 3) {
+        const pseudo = 1e-6
+        const ys = t.map(v => Math.log10((v > 0 ? v : 0) + pseudo))
+        const n = ys.length
+        const mx = (n - 1) / 2
+        const my = ys.reduce((a, b) => a + b, 0) / n
+        let sxx = 0, sxy = 0
+        for (let i = 0; i < n; i++) {
+          sxx += (i - mx) * (i - mx)
+          sxy += (i - mx) * (ys[i] - my)
+        }
+        const b = sxy / sxx
+        const a = my - b * mx
+        let ssr = 0, sst = 0
+        for (let i = 0; i < n; i++) {
+          ssr += (a + b * i - ys[i]) ** 2
+          sst += (ys[i] - my) ** 2
+        }
+        slope = Math.pow(10, b)
+        r2 = sst > 0 ? 1 - ssr / sst : 1
+      }
       out.set(cid, {
         share: aggRpm / 1e4,
         top1,
         medShare,
         size: members ? members.length : 0,
+        slope,
+        r2,
       })
     }
     return out
@@ -549,7 +579,7 @@ export default function EnrichPage() {
     const head = [
       'sequence', 'length', 'cluster', 'cluster_size',
       'cluster_share_last_pct', 'cluster_member_share_median_pct', 'cluster_top1_pct',
-      'cluster_fold', 'cluster_direction', 'cluster_monotonic', 'cluster_perm_p',
+      'cluster_fold', 'cluster_slope_per_round', 'cluster_slope_r2', 'cluster_direction', 'cluster_monotonic', 'cluster_perm_p',
       'rank_in_cluster',
       ...labels.map(l => `reads_${l}`),
       ...labels.map(l => `rpm_${l}`),
@@ -561,7 +591,7 @@ export default function EnrichPage() {
     for (const s of ordered) {
       const rec = seqIndex.records.get(s) as SeqRecord
       const cid = rec.cluster
-      let cpart: (string | number)[] = ['', '', '', '', '', '', '', '', '', '']
+      let cpart: (string | number)[] = ['', '', '', '', '', '', '', '', '', '', '', '', '']
       if (cid !== null) {
         const i = cid - 1
         const list = seqIndex.members.get(cid) || []
@@ -573,6 +603,8 @@ export default function EnrichPage() {
           cs && isFinite(cs.medShare) ? cs.medShare.toFixed(6) : '',
           cs && isFinite(cs.top1) ? cs.top1.toFixed(2) : '',
           (enr.clusterFoldChanges[i] ?? 0).toFixed(4),
+          cs && isFinite(cs.slope) ? cs.slope.toFixed(4) : '',
+          cs && isFinite(cs.r2) ? cs.r2.toFixed(4) : '',
           enr.clusterDirections[i] ?? '',
           enr.clusterMonotonic?.[i] ? 'yes' : 'no',
           perm?.p_values?.[i] !== undefined ? perm.p_values[i].toExponential(3) : '',
@@ -781,64 +813,63 @@ export default function EnrichPage() {
             <button onClick={addRound} className="text-muted-foreground hover:text-foreground transition-colors flex items-center"
               style={{ gap: 6, fontSize: 'var(--font-size-small)', marginTop: 4 }}>+ Add round</button>
 
-            <div className="flex items-center mt-4" style={{ gap: 12 }}>
-              <label className="text-muted-foreground flex items-center" style={{ gap: 6, fontSize: 'var(--font-size-small)' }}>
-                <span>TopN:</span>
-                <input type="number" min={50} max={2000} step={50} value={topN}
-                  onChange={e => setTopN(parseInt(e.target.value) || 500)}
-                  className="rounded border border-border/50 bg-transparent text-center font-mono"
-                  style={{ width: 72, padding: '4px 6px', fontSize: 'var(--font-size-small)' }} />
-              </label>
-              <span className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)' }}>
-                sequences retained before clustering, ranked by{' '}
-                {topNBy === 'total_reads' ? 'raw read sum (depth-biased)'
-                  : topNBy === 'last_share' ? 'final-round share' : 'max within-round share'}
-                {topN > 1000 && (
-                  <span className="text-amber-600" style={{ marginLeft: 6, fontWeight: 600 }}>
-                    · {topN} takes roughly {Math.round(14 + (topN / 500) * 9)}s or more; 500-1000 is
-                    usually enough, and clustering cost grows faster than linearly
+            <div className="rounded-lg border border-border/40 mt-5" style={{ padding: '14px 16px', background: 'var(--background)' }}>
+              <div className="text-muted-foreground mb-3" style={{ fontSize: 'var(--font-size-tiny)', fontWeight: 600, letterSpacing: '0.02em', textTransform: 'uppercase' }}>
+                Clustering settings
+              </div>
+              <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
+                <div>
+                  <div className="font-semibold mb-1" style={{ fontSize: 'var(--font-size-small)' }}>Sequences to cluster (TopN)</div>
+                  <div className="flex items-center" style={{ gap: 10 }}>
+                  <input type="number" min={50} max={2000} step={50} value={topN}
+                    onChange={e => setTopN(parseInt(e.target.value) || 500)}
+                    className="rounded border border-border/50 bg-background text-center font-mono"
+                    style={{ width: 88, padding: '6px 8px', fontSize: 'var(--font-size-body)', fontWeight: 600 }} />
+                  <span className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', lineHeight: 1.5 }}>
+                    ranked by {topNBy === 'total_reads' ? 'raw read sum' : topNBy === 'last_share' ? 'final-round share' : 'max within-round share'}
                   </span>
-                )}
-              </span>
+                  </div>
+                </div>
+                <div>
+                  <div className="font-semibold mb-1" style={{ fontSize: 'var(--font-size-small)' }}>Clustering algorithm</div>
+                  <select value={algoMethod} onChange={e => setAlgoMethod(e.target.value)}
+                    className="rounded border border-border/50 bg-background w-full"
+                    style={{ padding: '6px 8px', fontSize: 'var(--font-size-small)' }}>
+                    <option value="auto">auto — sweep all, keep best</option>
+                    <option value="kmeans">kmeans (fixed)</option>
+                    <option value="hierarchical">hierarchical (fixed)</option>
+                    <option value="gmm">gmm (fixed)</option>
+                    <option value="spectral">spectral (fixed)</option>
+                    <option value="hdbscan">hdbscan (fixed)</option>
+                    <option value="dbscan">dbscan (fixed)</option>
+                  </select>
+                </div>
+                <div>
+                  <div className="font-semibold mb-1" style={{ fontSize: 'var(--font-size-small)' }}>Rank TopN by</div>
+                  <select value={topNBy} onChange={e => setTopNBy(e.target.value)}
+                    className="rounded border border-border/50 bg-background w-full"
+                    style={{ padding: '6px 8px', fontSize: 'var(--font-size-small)' }}>
+                    <option value="max_share">max within-round share</option>
+                    <option value="last_share">final-round share</option>
+                    <option value="total_reads">raw read sum (legacy)</option>
+                  </select>
+                </div>
+              </div>
+              <details className="text-muted-foreground mt-3" style={{ fontSize: 'var(--font-size-tiny)' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 600 }}>What these do</summary>
+                <div style={{ marginTop: 4, lineHeight: 1.6 }}>
+                  {algoMethod === 'auto'
+                    ? 'auto sweeps 6 algorithm families across a K range and keeps the best silhouette. On weak-structure data the top algorithms are often within ~0.01 of each other, so the winner can flip between runs — fix one algorithm for reproducible, cross-sample-comparable results.'
+                    : `${algoMethod} is fixed: same algorithm every run, faster, directly comparable. K is still chosen by silhouette.`}
+                  {' '}
+                  {topNBy === 'total_reads'
+                    ? 'Ranking by raw read sum favours the deepest-sequenced round, so families dominant early and then selected away tend to miss the cut.'
+                    : topNBy === 'last_share'
+                    ? 'Ranking by final-round share keeps only what survived, so decaying families are deliberately excluded.'
+                    : 'Ranking by max within-round share keeps both risers and early dominants, so decaying families stay visible.'}
+                </div>
+              </details>
             </div>
-
-            <div className="flex items-center mt-3" style={{ gap: 18, flexWrap: 'wrap' }}>
-              <label className="text-muted-foreground flex items-center" style={{ gap: 6, fontSize: 'var(--font-size-small)' }}>
-                <span>Algorithm:</span>
-                <select value={algoMethod} onChange={e => setAlgoMethod(e.target.value)}
-                  className="rounded border border-border/50 bg-background"
-                  style={{ padding: '4px 6px', fontSize: 'var(--font-size-small)' }}>
-                  <option value="auto">auto (sweep all, keep best silhouette)</option>
-                  <option value="kmeans">kmeans (fixed)</option>
-                  <option value="hierarchical">hierarchical (average + ward)</option>
-                  <option value="gmm">gmm (fixed)</option>
-                  <option value="spectral">spectral (fixed)</option>
-                  <option value="hdbscan">hdbscan (fixed)</option>
-                  <option value="dbscan">dbscan (fixed)</option>
-                </select>
-              </label>
-              <label className="text-muted-foreground flex items-center" style={{ gap: 6, fontSize: 'var(--font-size-small)' }}>
-                <span>Rank TopN by:</span>
-                <select value={topNBy} onChange={e => setTopNBy(e.target.value)}
-                  className="rounded border border-border/50 bg-background"
-                  style={{ padding: '4px 6px', fontSize: 'var(--font-size-small)' }}>
-                  <option value="max_share">max within-round share</option>
-                  <option value="last_share">final-round share</option>
-                  <option value="total_reads">raw read sum (legacy, depth-biased)</option>
-                </select>
-              </label>
-            </div>
-            <p className="text-muted-foreground" style={{ fontSize: 'var(--font-size-tiny)', marginTop: 6 }}>
-              {algoMethod === 'auto'
-                ? 'auto tries 6 algorithm families across a K sweep and keeps the single best fit. On weak-structure data the gap between the top algorithms is often ~0.01 silhouette, so the winner can change between runs; fix one algorithm when you need results comparable across samples or reproducible in a methods section.'
-                : `${algoMethod} is fixed: same algorithm every run, faster, and directly comparable across samples. K is still chosen by silhouette.`}
-              {' '}
-              {topNBy === 'total_reads'
-                ? 'Ranking by raw read sum favours whichever round was sequenced deepest, so families that were dominant early and then selected away tend to miss the cut.'
-                : topNBy === 'last_share'
-                ? 'Ranking by final-round share keeps only what survived, so decaying families are deliberately excluded.'
-                : 'Ranking by max within-round share keeps both risers and early dominants, so decaying families stay visible.'}
-            </p>
 
             <div style={{ marginTop: 24 }}>
               <button onClick={handleAnalyze} disabled={!allFilled || analyzing}
@@ -1186,6 +1217,8 @@ export default function EnrichPage() {
                         hint="Aggregate share of the final round: sum of member read percentages. This is the default ordering." />
                       <SortTh k="fold" label="Fold Change"
                         hint="Final-round share divided by first-round share, on depth-normalised abundance" />
+                      <SortTh k="slope" label="× / round"
+                        hint="Average per-round growth, from a least-squares fit of log(share) across every round. R² in the tooltip says how steadily it follows that trend." />
                       <th style={{ padding: '8px 12px', fontWeight: 600 }}>Direction</th>
                       <th style={{ padding: '8px 12px', fontWeight: 600 }}
                         title="Concentration: the largest member as a percentage of the whole cluster. Near 100% means a single sequence carries the cluster; near 100/size means every member is enriched together.">Top1</th>
@@ -1218,6 +1251,11 @@ export default function EnrichPage() {
                             const pA = result.permutation?.p_values?.[a - 1] ?? 1
                             const pB = result.permutation?.p_values?.[b - 1] ?? 1
                             return pA - pB  // ascending: most significant first
+                          }
+                          if (sortKey === 'slope') {
+                            const sA = clusterStats?.get(a)?.slope ?? 0
+                            const sB = clusterStats?.get(b)?.slope ?? 0
+                            return sB - sA
                           }
                           // 'share' (default): aggregate share of the final round
                           return (clusterStats?.get(b)?.share ?? 0) - (clusterStats?.get(a)?.share ?? 0)
@@ -1262,6 +1300,18 @@ export default function EnrichPage() {
                                     ? `median member share ${st.medShare < 0.01 ? st.medShare.toExponential(1) : st.medShare.toFixed(3)}%`
                                     : undefined}>
                                   {st ? (st.share >= 0.01 ? st.share.toFixed(2) : st.share.toExponential(1)) + '%' : '—'}
+                                </span>
+                              </td>
+                              <td style={{ padding: '10px 12px' }}>
+                                <span
+                                  className={`tabular-nums ${st && isFinite(st.r2) && st.r2 < 0.7 ? 'text-muted-foreground/70' : ''}`}
+                                  title={st && isFinite(st.r2)
+                                    ? `R² = ${st.r2.toFixed(2)} — ${st.r2 >= 0.85 ? 'steady trend, trustworthy' : st.r2 >= 0.7 ? 'moderately steady' : 'erratic trajectory; do not trust the fold value'}. Slope ${st.slope.toFixed(2)}× per round.`
+                                    : 'Needs 3+ rounds for a slope'}
+                                >
+                                  {st && isFinite(st.slope)
+                                    ? (st.slope >= 10 ? st.slope.toFixed(1) : st.slope.toFixed(2)) + '×'
+                                    : '—'}
                                 </span>
                               </td>
                               <td style={{ padding: '10px 12px' }}>

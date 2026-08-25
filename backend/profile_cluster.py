@@ -426,7 +426,8 @@ def run_clustering(features: np.ndarray, max_clusters: int = 30,
 # ============================================================
 
 def permutation_test(features: np.ndarray, labels: List[int],
-                     n_perm: int = 1000, random_state: int = 42) -> Dict:
+                     n_perm: int = 1000, random_state: int = 42,
+                     deadline: float = None) -> Dict:
     """
     对每个 cluster 做 permutation test 评估显著性。
 
@@ -465,7 +466,14 @@ def permutation_test(features: np.ndarray, labels: List[int],
 
         perm_comp = []
         n_total = len(features)
-        for _ in range(n_perm):
+        for _pi in range(n_perm):
+            # Abandon a run whose client has gone away instead of burning a core
+            # to completion. Checked every 25 shuffles: cheap, and fine-grained
+            # enough that the overshoot past the deadline stays under a second.
+            if deadline is not None and _pi % 25 == 0:
+                import time as _t
+                if _t.time() > deadline:
+                    raise TimeoutError('permutation test')
             perm_idx = rng.choice(n_total, size=n_cluster, replace=False)
             perm_feats = features[perm_idx]
             perm_comp.append(float(cosine_similarity(perm_feats).mean()))

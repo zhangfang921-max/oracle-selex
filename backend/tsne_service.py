@@ -801,7 +801,8 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                                 selection_criterion: str = 'silhouette',
                                 read_counts: list = None,
                                 abundance_threshold: int = 0,
-                                progress_cb=None) -> dict:
+                                progress_cb=None,
+                                deadline: float = None) -> dict:
     """
     Compute optimal clustering using k-mer features + ML algorithms.
     Enhanced with GMM, HDBSCAN, Spectral Clustering.
@@ -872,8 +873,25 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
             print(f'[OptimalCluster] Too few high-abundance ({n_high}), falling back to full clustering', flush=True)
             abundance_threshold = 0  # disable two-stage
 
+    # Wall-clock guard. Without it, a request whose client already disconnected
+    # (page refresh, closed tab, gateway timeout) keeps computing to completion,
+    # and repeated retries stack several such orphans until memory runs out --
+    # which surfaces as "the analysis service is not running".
+    _stage = {'name': 'setup'}
+
+    def _check_deadline(stage):
+        _stage['name'] = stage
+        if deadline is not None and _time.time() > deadline:
+            raise TimeoutError(stage)
+
     # Scoring helper: higher = better for all criteria
     def _eval_score(labels_arr):
+        # Finest-grained deadline check: every algorithm path calls this after
+        # each fit, including the inlined coarse-K loops that do not go through
+        # try_clustering. Without it the overshoot is a whole K sweep (measured
+        # 29s against a 20s budget); with it, one fit.
+        if deadline is not None and _time.time() > deadline:
+            raise TimeoutError(_stage['name'])
         if len(set(labels_arr)) < 2:
             return -float('inf')
         if selection_criterion == 'davies_bouldin':
@@ -940,6 +958,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
     def try_clustering(labels_arr, method_name, num_k):
         """Helper: evaluate and update best if improved."""
         nonlocal best_labels, best_score, best_method, best_k
+        _check_deadline('%s K=%d' % (method_name, num_k))
         score = _eval_score(labels_arr)
         if score > -float('inf'):
             algo_results.append({'method': method_name, 'K': num_k, 'silhouette': float(score)})
@@ -950,6 +969,7 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
             best_k = num_k
 
     for _mi, m in enumerate(methods_to_try):
+        _check_deadline('algorithm sweep: %s' % m)
         if progress_cb:
             progress_cb('sweep', detail='%s (%d/%d), K in %s'
                         % (m, _mi + 1, len(methods_to_try),
@@ -1257,7 +1277,8 @@ def compute_optimal_clustering(sequences: list, method: str = 'auto', max_cluste
                         % (n_permutations, best_k))
         try:
             remapped_labels = np.array([label_map[int(l)] for l in best_labels])
-            perm = permutation_test(X, remapped_labels, n_perm=n_permutations)
+            perm = permutation_test(X, remapped_labels, n_perm=n_permutations,
+                                    deadline=deadline)
             result['permutation'] = perm
             result['nPermutations'] = n_permutations
         except Exception as e:
@@ -1750,6 +1771,8 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         return {'success': True, 'data': bubbles}
 
     def handle_enrich_analyze(self, data):
+        # thin alias so the call site reads clearly with the deadline argument
+        _cluster_with_deadline = compute_optimal_clustering
         """
         Cross-round enrichment analysis.
         Receives: { rounds: [{ label, sequences, readCounts }, ...], method, maxClusters, ... }
@@ -1819,6 +1842,17 @@ class AnalysisHandler(BaseHTTPRequestHandler):
         #                         only question is what survived.
         #   total_reads         : the old, depth-biased behaviour. Kept for
         #                         reproducing earlier runs.
+        # Wall-clock budget. 180s by default: the largest real payload measured
+        # (349,990 unique sequences, 4 rounds, topN=5000) finishes in 71.5s, so
+        # this leaves ~2.5x headroom while still killing true runaways.
+        try:
+            timeout_s = float(data.get('timeoutSeconds', 180))
+        except (TypeError, ValueError):
+            timeout_s = 180.0
+        timeout_s = max(20.0, min(timeout_s, 900.0))
+        _deadline = _time.time() + timeout_s
+        _t_start = _time.time()
+
         top_n_by = data.get('topNBy', 'max_share')
         if top_n_by not in ('max_share', 'last_share', 'total_reads'):
             top_n_by = 'max_share'
@@ -1844,7 +1878,8 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             print(f'[EnrichAnalyze] Truncated to top {top_n} by {top_n_by}', flush=True)
 
         # Step 2: Cluster (reuse optimal_clustering)
-        result = compute_optimal_clustering(
+        try:
+            result = _cluster_with_deadline(
             sequences,
             method=data.get('method', 'auto'),
             max_clusters=data.get('maxClusters', 30),
@@ -1856,7 +1891,20 @@ class AnalysisHandler(BaseHTTPRequestHandler):
             selection_criterion=data.get('selectionCriterion', 'silhouette'),
             progress_cb=(lambda key, detail=None: _job_step(job_id, key, detail=detail))
                         if job_id else None,
-        )
+            deadline=_deadline,
+            )
+        except TimeoutError as te:
+            elapsed = _time.time() - _t_start
+            stage = str(te) or 'clustering'
+            msg = ('Analysis timed out after %.0fs (limit %.0fs) during "%s". '
+                   'The request is too large for one pass: lower TopN (currently %d), '
+                   'or fix the algorithm instead of the auto sweep to shrink the '
+                   'search space.' % (elapsed, timeout_s, stage, top_n))
+            print('[EnrichAnalyze] TIMEOUT after %.1fs at %s' % (elapsed, stage), flush=True)
+            _job_finish(job_id, msg)
+            return {'success': False, 'message': msg,
+                    'timedOut': True, 'stage': stage,
+                    'elapsed': round(elapsed, 1), 'timeoutSeconds': timeout_s}
 
         if not result.get('success'):
             _job_finish(job_id, result.get('message', 'clustering failed'))
@@ -1912,6 +1960,8 @@ class AnalysisHandler(BaseHTTPRequestHandler):
                 'methodsTried': result.get('methodsTried', []),
                 'sizeGuardrails': result.get('sizeGuardrails', []),
                 'nPermutationsUsed': result.get('nPermutationsUsed'),
+                'timeoutSeconds': timeout_s,
+                'elapsedSeconds': round(_time.time() - _t_start, 1),
                 'abundanceWeighted': False,
                 'abundanceThreshold': data.get('abundanceThreshold', 0),
             },

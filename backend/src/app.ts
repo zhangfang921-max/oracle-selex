@@ -29,12 +29,17 @@ export const createApp = (): Application => {
     })
   )
 
-  // Rate limiting — protects against DoS on compute-intensive endpoints
+  // Rate limiting — protects against DoS on compute-intensive endpoints.
+  // Progress polling is exempted: it is a lightweight read that fires once a
+  // second while an analysis runs, and counting it against the shared quota
+  // means a single long analysis (30s -> 30 polls) can trip the limiter and
+  // 429 its own POST. The compute-heavy endpoints are still protected.
   const apiLimiter = rateLimit({
     windowMs: env.RATE_LIMIT_WINDOW_MS,
     max: env.RATE_LIMIT_MAX_REQUESTS,
     standardHeaders: true,
     legacyHeaders: false,
+    skip: (req) => /\/progress(\?|$)/.test(req.originalUrl || req.url || ''),
     message: { error: 'Too many requests, please try again later.' },
   })
 
