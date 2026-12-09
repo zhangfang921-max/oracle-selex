@@ -64,6 +64,18 @@ export interface RNAFoldResult {
   structure?: string[]
 }
 
+export interface RNAFoldDeltaResult {
+  sequence: string
+  dna: boolean
+  mfeWithG4: number
+  mfeWithoutG4: number
+  deltaMFE: number
+  isG4: boolean
+  structWithG4: string
+  structWithoutG4: string
+  engine: string
+}
+
 export interface MotifResult {
   kmer: string
   count: number

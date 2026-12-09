@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { FlaskConical, MousePointerClick, Loader2, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FadeIn, Stagger } from '@/components/MotionPrimitives'
-import type { G4Result } from '@/types/analysis'
+import type { G4Result, RNAFoldDeltaResult } from '@/types/analysis'
+import { useRNAFoldDelta } from '@/hooks/use-analysis'
 
 interface G4ResultsProps {
   data: G4Result[]
@@ -12,6 +14,9 @@ interface G4ResultsProps {
 }
 
 export function G4Results({ data, isLoading, selectedCount = 0, onRunG4, onGoToEnrichment }: G4ResultsProps) {
+  const [dnaMode, setDnaMode] = useState(false)
+  const foldDelta = useRNAFoldDelta()
+  const deltaData: RNAFoldDeltaResult[] = foldDelta.data ?? []
   if (isLoading) {
     return (
       <FadeIn className="flex flex-col items-center justify-center" style={{ minHeight: 240, gap: 'var(--spacing-md)' }}>
@@ -118,6 +123,21 @@ export function G4Results({ data, isLoading, selectedCount = 0, onRunG4, onGoToE
           style={{ padding: 'var(--spacing-sm) var(--spacing-md)', marginBottom: 'var(--spacing-md)', gap: 'var(--spacing-md)' }}
         >
           <span className="text-sm font-semibold">{data.length} sequences screened</span>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !dnaMode
+              setDnaMode(next)
+              if (next && !foldDelta.data) {
+                foldDelta.mutate({ sequences: data.map((r) => r.sequence) })
+              }
+            }}
+            className={`text-xs font-semibold rounded-full px-2 py-0.5 cursor-pointer border ${
+              dnaMode ? 'bg-primary/15 text-primary border-primary/30' : 'bg-muted text-muted-foreground border-border'
+            }`}
+          >
+            DNA mode (ΔMFE)
+          </button>
           <div className="flex items-center" style={{ gap: 'var(--spacing-sm)' }}>
             <span className="text-xs rounded-full bg-success/15 text-success font-semibold px-2 py-0.5">
               {highCount} High
@@ -131,6 +151,32 @@ export function G4Results({ data, isLoading, selectedCount = 0, onRunG4, onGoToE
           </div>
         </div>
       </FadeIn>
+
+      {dnaMode && (
+        <FadeIn>
+          <div className="flex flex-col" style={{ gap: 'var(--spacing-sm)', marginBottom: 'var(--spacing-md)' }}>
+            <div className="flex items-center" style={{ gap: 'var(--spacing-sm)' }}>
+              <span className="text-sm font-semibold">DNA G4 prediction (ΔMFE criterion)</span>
+              {foldDelta.isPending && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
+            </div>
+            {deltaData.length > 0 && (
+              <div className="flex flex-col" style={{ gap: 'var(--spacing-xs)' }}>
+                {deltaData.map((r, idx) => (
+                  <div key={idx} className="flex flex-wrap items-center text-xs" style={{ gap: 'var(--spacing-md)' }}>
+                    <code className="break-all" style={{ fontFamily: 'var(--font-family-mono)', maxWidth: 360 }}>{r.sequence}</code>
+                    <span><strong>ΔMFE:</strong> {r.deltaMFE.toFixed(2)} kcal/mol</span>
+                    <span><strong>MFE(G4):</strong> {r.mfeWithG4.toFixed(2)}</span>
+                    <span><strong>MFE(noG4):</strong> {r.mfeWithoutG4.toFixed(2)}</span>
+                    <span className={`font-semibold ${r.isG4 ? 'text-success' : 'text-muted-foreground'}`}>
+                      {r.isG4 ? 'G4 ✓' : 'Not G4'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </FadeIn>
+      )}
 
       <Stagger stagger={0.04} className="flex flex-col" style={{ gap: 'var(--spacing-sm)' }}>
         {data.map((result, idx) => (

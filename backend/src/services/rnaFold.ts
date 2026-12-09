@@ -71,6 +71,35 @@ export function predictStructure(sequence: string): RNAFoldResult {
   return predictStructureTurner(sequence, true)
 }
 
+export interface RNAFoldDeltaResult {
+  sequence: string
+  dna: boolean
+  mfeWithG4: number
+  mfeWithoutG4: number
+  deltaMFE: number
+  isG4: boolean
+  structWithG4: string
+  structWithoutG4: string
+  engine: string
+}
+
+/**
+ * Fold each sequence twice (with and without G-quadruplex) via the
+ * ViennaRNA /fold-delta endpoint and return the ΔMFE G4 criterion.
+ */
+export async function foldDeltaBatch(sequences: string[], dna: boolean = true): Promise<RNAFoldDeltaResult[]> {
+  const resp = await fetch('http://localhost:4001/fold-delta', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sequences, dna }),
+    signal: AbortSignal.timeout(120000),
+  })
+  if (!resp.ok) throw new Error(`ViennaRNA delta service error: ${resp.status}`)
+  const data = await resp.json() as { success: boolean; data: RNAFoldDeltaResult[]; message?: string }
+  if (data.success) return data.data
+  throw new Error(data.message || 'Unknown error')
+}
+
 // ── G-Quadruplex Detection ──
 
 interface G4Region {

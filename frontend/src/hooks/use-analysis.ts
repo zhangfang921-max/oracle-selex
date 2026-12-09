@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/lib/api-client'
-import type { Analysis, EnrichmentEntry, G4Result, RNAFoldResult, MotifAnalysis, SequenceCluster } from '@/types/analysis'
+import type { Analysis, EnrichmentEntry, G4Result, RNAFoldResult, RNAFoldDeltaResult, MotifAnalysis, SequenceCluster } from '@/types/analysis'
 
 // List analyses
 export function useAnalyses() {
@@ -136,6 +136,16 @@ export function useRNAFold() {
     mutationFn: async (sequences: string[]) => {
       const { data } = await apiClient.post('/analysis/rnafold', { sequences }, { timeout: 120000 })
       return data.data as RNAFoldResult[]
+    },
+  })
+}
+
+// DNA G4 prediction via ΔMFE (fold with vs without G-quadruplex)
+export function useRNAFoldDelta() {
+  return useMutation({
+    mutationFn: async ({ sequences, dna = true }: { sequences: string[]; dna?: boolean }) => {
+      const { data } = await apiClient.post('/analysis/rnafold-delta', { sequences, dna }, { timeout: 120000 })
+      return data.data as RNAFoldDeltaResult[]
     },
   })
 }

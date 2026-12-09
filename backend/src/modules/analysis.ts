@@ -6,7 +6,7 @@ import { parseFasta } from '../services/fastaParser'
 import { calculateEnrichment } from '../services/enrichment'
 import { discoverMotifs } from '../services/motifDiscovery'
 import { scoreG4, scoreG4Batch } from '../services/g4Screener'
-import { predictStructureBatch } from '../services/rnaFold'
+import { predictStructureBatch, foldDeltaBatch } from '../services/rnaFold'
 import { generateExcel } from '../services/excelExport'
 import { clusterSequences, clusterByStructure } from '../services/sequenceCluster'
 
@@ -288,6 +288,19 @@ analysisRouter.post('/rnafold', async (req: Request, res: Response) => {
   }
 
   const results = await predictStructureBatch(sequences, gquad)
+  res.json({ success: true, data: results })
+})
+
+// Run DNA G4 prediction via ΔMFE (fold with vs without G-quadruplex)
+analysisRouter.post('/rnafold-delta', async (req: Request, res: Response) => {
+  const { sequences, dna = true } = req.body
+
+  if (!sequences || !Array.isArray(sequences) || sequences.length === 0) {
+    res.status(400).json({ success: false, message: 'Sequences array required' })
+    return
+  }
+
+  const results = await foldDeltaBatch(sequences, dna)
   res.json({ success: true, data: results })
 })
 
