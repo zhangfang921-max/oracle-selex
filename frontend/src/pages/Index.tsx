@@ -9,15 +9,15 @@ import { getAuthUser, clearAuth } from '@/lib/auth'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 
-declare const __ORACLE_CLASSIC__: string | undefined
-const IS_ORACLE_CLASSIC = __ORACLE_CLASSIC__ === 'true'
+declare const __AptMiner_CLASSIC_TMP__: string | undefined
+const IS_AptMiner_CLASSIC = __AptMiner_CLASSIC_TMP__ === 'true'
 
 export default function Index() {
   const navigate = useNavigate()
   const [name, setName] = useState('')
 
   useEffect(() => {
-    document.title = IS_ORACLE_CLASSIC ? 'ORACLE — SELEX NGS Analysis' : 'ORACLE Plus — SELEX Analysis'
+    document.title = IS_AptMiner_CLASSIC ? 'AptMiner — SELEX NGS Analysis' : 'AptMiner — SELEX Analysis'
   }, [])
   const { data: analyses, isLoading } = useAnalyses()
   const createAnalysis = useCreateAnalysis()
@@ -69,7 +69,7 @@ export default function Index() {
         <div
           className="absolute inset-0"
           style={{
-            background: IS_ORACLE_CLASSIC
+            background: IS_AptMiner_CLASSIC
               ? 'radial-gradient(ellipse at 30% 20%, oklch(0.55 0.20 265 / 0.25) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.55 0.18 250 / 0.12) 0%, transparent 50%)'
               : 'radial-gradient(ellipse at 30% 20%, oklch(0.55 0.22 145 / 0.30) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.55 0.18 75 / 0.15) 0%, transparent 50%)',
           }}
@@ -85,14 +85,14 @@ export default function Index() {
                   className="font-bold tracking-widest uppercase"
                   style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.2em' }}
                 >
-                  ORACLE
+                  AptMiner
                 </span>
-                {!IS_ORACLE_CLASSIC && (
+                {!IS_AptMiner_CLASSIC && (
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>Plus</span>
                 )}
               </div>
               <span className="opacity-50" style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.05em' }}>
-                {IS_ORACLE_CLASSIC ? 'K-mer Sequence Clustering · G4 Screening · ViennaRNA' : 'Structure Profile · G4 Screening · ViennaRNA'}
+                {IS_AptMiner_CLASSIC ? 'K-mer Sequence Clustering · G4 Screening · ViennaRNA' : 'Structure Profile · G4 Screening · ViennaRNA'}
               </span>
               <Link to="/docs" className="flex items-center gap-1 text-xs opacity-60 hover:opacity-100 transition-opacity" style={{ fontSize: 'var(--font-size-small)' }}>
                 <BookOpen size={14} />
@@ -133,7 +133,7 @@ export default function Index() {
               className="opacity-60 max-w-2xl"
               style={{ fontSize: 'var(--font-size-body)', lineHeight: '1.6', marginBottom: 'var(--spacing-xl)' }}
             >
-              Automated SELEX NGS data analysis with {IS_ORACLE_CLASSIC ? 'k-mer sequence clustering, motif discovery, G-quadruplex formation screening, and RNA secondary structure prediction.' : 'sequence clustering, motif discovery, G-quadruplex formation screening, RNA secondary structure prediction, and Structure Profile significance testing.'}
+              Automated SELEX NGS data analysis with {IS_AptMiner_CLASSIC ? 'k-mer sequence clustering, motif discovery, G-quadruplex formation screening, and RNA secondary structure prediction.' : 'sequence clustering, motif discovery, G-quadruplex formation screening, RNA secondary structure prediction, and Structure Profile significance testing.'}
             </p>
           </FadeIn>
 
@@ -161,7 +161,7 @@ export default function Index() {
                 <Upload className="w-5 h-5 mr-2" />
                 {createAnalysis.isPending ? 'Creating...' : 'New Analysis'}
               </Button>
-              {!IS_ORACLE_CLASSIC && (
+              {!IS_AptMiner_CLASSIC && (
               <Button
                 onClick={() => navigate('/enrich')}
                 className="bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer font-semibold"
@@ -235,7 +235,7 @@ export default function Index() {
           </FadeIn>
           <Stagger stagger={0.08} className="flex flex-col" style={{ gap: 'var(--spacing-md)' }}>
             {[
-              { step: '1', title: 'Upload FASTA File', desc: 'Upload your SELEX sequence file. ORACLE parses sequences and read counts automatically.' },
+              { step: '1', title: 'Upload FASTA File', desc: 'Upload your SELEX sequence file. AptMiner parses sequences and read counts automatically.' },
               { step: '2', title: 'Cluster Sequences', desc: 'Group similar sequences by identity or RNA secondary structure similarity using k-mer feature vectors.' },
               { step: '3', title: 'Screen & Predict', desc: 'Run G4RNA Screener, motif discovery, and ViennaRNA structure prediction on cluster representatives.' },
               { step: '4', title: 'Export Results', desc: 'Download all results as a formatted Excel file with separate sheets for each analysis module.' },
@@ -323,8 +323,8 @@ export default function Index() {
         className="text-center text-xs text-muted-foreground border-t border-border"
         style={{ padding: 'var(--spacing-lg) var(--spacing-xl)' }}
       >
-        ORACLE{!IS_ORACLE_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
-        &middot; {IS_ORACLE_CLASSIC ? 'K-mer Clustering · G4 Screening · Powered by ViennaRNA' : 'Structure Profile · G4 Screening · Powered by ViennaRNA'}
+        AptMiner{!IS_AptMiner_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
+        &middot; {IS_AptMiner_CLASSIC ? 'K-mer Clustering · G4 Screening · Powered by ViennaRNA' : 'Structure Profile · G4 Screening · Powered by ViennaRNA'}
       </footer>
     </div>
   )

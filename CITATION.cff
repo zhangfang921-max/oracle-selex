@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use ORACLE+ in your research, please cite the following."
-title: "ORACLE+: A web platform for SELEX NGS data analysis with automated aptamer clustering and structural annotation"
+message: "If you use AptMiner in your research, please cite the following."
+title: "AptMiner: A web platform for SELEX NGS data analysis with automated aptamer clustering and structural annotation"
 type: software
 authors:
   - family-names: Zhang
@@ -9,7 +9,7 @@ authors:
     affiliation: "The Hong Kong Polytechnic University"
 repository-code: "https://github.com/fang-zhang/oracle-plus"
 url: "https://oracle.oligocluster.com"
-abstract: "ORACLE+ is a free, web-based platform for analyzing high-throughput sequencing data from SELEX experiments. It provides automated aptamer clustering with multi-algorithm evaluation, statistical validation via permutation testing, G4 screening, and RNA structure prediction."
+abstract: "AptMiner is a free, web-based platform for analyzing high-throughput sequencing data from SELEX experiments. It provides automated aptamer clustering with multi-algorithm evaluation, statistical validation via permutation testing, G4 screening, and RNA structure prediction."
 keywords:
   - SELEX
   - aptamer

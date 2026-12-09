@@ -22,7 +22,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('[ORACLE+] Unhandled React error:', error, errorInfo)
+    console.error('[AptMiner+] Unhandled React error:', error, errorInfo)
   }
 
   handleRefresh = () => {

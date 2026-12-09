@@ -46,7 +46,7 @@ export default function LoginPage() {
               className="font-bold tracking-widest uppercase"
               style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.2em' }}
             >
-              ORACLE Plus
+              AptMiner
             </span>
           </div>
           <h1 className="font-semibold" style={{ fontSize: 'var(--font-size-large)', marginBottom: 'var(--spacing-sm)' }}>

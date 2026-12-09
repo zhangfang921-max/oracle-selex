@@ -1,8 +1,8 @@
-# ORACLE+ — Oligonucleotide Read Analysis & Candidate Library Explorer
+# AptMiner — Aptamer Mining Platform
 
 **A free, web-based platform for analyzing high-throughput sequencing data from SELEX experiments.**
 
-ORACLE+ (Oligonucleotide Read Analysis & Candidate Library Explorer) takes your NGS reads and returns clustered aptamer candidates with statistical validation, structural annotation, and publication-ready figures. Accessible at **[oracle.oligocluster.com](https://oracle.oligocluster.com)**.
+AptMiner (Aptamer Mining Platform) takes your NGS reads and returns clustered aptamer candidates with statistical validation, structural annotation, and publication-ready figures. Accessible at **[oracle.oligocluster.com](https://oracle.oligocluster.com)**.
 
 ## Features
 
@@ -25,7 +25,7 @@ ORACLE+ (Oligonucleotide Read Analysis & Candidate Library Explorer) takes your 
 
 ## Input Format
 
-FASTA or FASTQ files. ORACLE+ parses read counts automatically from the last numeric value in each header (e.g., `>seq-1234` → count = 1234). Primer trimming and T→U conversion are handled automatically.
+FASTA or FASTQ files. AptMiner parses read counts automatically from the last numeric value in each header (e.g., `>seq-1234` → count = 1234). Primer trimming and T→U conversion are handled automatically.
 
 ## Documentation
 
@@ -33,9 +33,9 @@ Full documentation with mode descriptions, result interpretation, and algorithm 
 
 ## Citing
 
-If you use ORACLE+ in your research, please cite:
+If you use AptMiner in your research, please cite:
 
-> Zhang, F. et al. ORACLE+: A web platform for SELEX NGS data analysis with automated aptamer clustering and structural annotation. *In preparation* (2026).
+> Zhang, F. et al. AptMiner: A web platform for SELEX NGS data analysis with automated aptamer clustering and structural annotation. *In preparation* (2026).
 
 A Zenodo DOI will be available upon publication.
 
