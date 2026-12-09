@@ -10,24 +10,28 @@ import { toast } from 'sonner'
 
 export default function LoginPage() {
   const navigate = useNavigate()
+  const [mode, setMode] = useState<'login' | 'register'>('login')
   const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!username || !password) {
-      toast.error('Username and password required')
+    if (!username || !password || (mode === 'register' && !email)) {
+      toast.error(mode === 'register' ? 'Fill in all fields' : 'Username and password required')
       return
     }
     setLoading(true)
     try {
-      const { data } = await apiClient.post('/auth/login', { username, password })
+      const endpoint = mode === 'login' ? '/auth/login' : '/auth/register'
+      const payload = mode === 'login' ? { username, password } : { username, email, password }
+      const { data } = await apiClient.post(endpoint, payload)
       setAuth(data.token, data.user)
-      toast.success(`Welcome, ${data.user.username}`)
+      toast.success(mode === 'login' ? `Welcome, ${data.user.username}` : 'Account created')
       navigate('/')
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Login failed')
+      toast.error(err?.response?.data?.message || (mode === 'login' ? 'Login failed' : 'Registration failed'))
     } finally {
       setLoading(false)
     }
@@ -46,19 +50,27 @@ export default function LoginPage() {
               className="font-bold tracking-widest uppercase"
               style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.2em' }}
             >
-              AptMiner
+              OligoForge
             </span>
           </div>
           <h1 className="font-semibold" style={{ fontSize: 'var(--font-size-large)', marginBottom: 'var(--spacing-sm)' }}>
-            Sign in
+            {mode === 'login' ? 'Sign in' : 'Create account'}
           </h1>
           <p
             className="text-muted-foreground"
             style={{ fontSize: 'var(--font-size-small)', marginBottom: 'var(--spacing-lg)' }}
           >
-            Use the account issued by the administrator.
+            {mode === 'login' ? 'Sign in to your account.' : 'Register with your email.'}
           </p>
-          <form onSubmit={handleLogin} className="flex flex-col" style={{ gap: 'var(--spacing-md)' }}>
+          <form onSubmit={handleSubmit} className="flex flex-col" style={{ gap: 'var(--spacing-md)' }}>
+            {mode === 'register' && (
+              <Input
+                type="email"
+                placeholder="Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            )}
             <Input
               placeholder="Username"
               value={username}
@@ -73,9 +85,17 @@ export default function LoginPage() {
             />
             <Button type="submit" disabled={loading} className="cursor-pointer">
               {loading ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
-              Sign in
+              {mode === 'login' ? 'Sign in' : 'Create account'}
             </Button>
           </form>
+          <button
+            type="button"
+            onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+            className="text-xs text-primary hover:underline cursor-pointer"
+            style={{ marginTop: 'var(--spacing-md)' }}
+          >
+            {mode === 'login' ? 'No account? Create one' : 'Already have an account? Sign in'}
+          </button>
         </div>
       </FadeIn>
     </div>

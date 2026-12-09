@@ -616,7 +616,7 @@ export default function AnalysisPage() {
             </button>
             <div>
               <div className="flex items-center" style={{ gap: 'var(--spacing-xs)' }}>
-                <span className="text-xs font-semibold text-primary tracking-widest uppercase">AptMiner{import.meta.env.VITE_SHOW_STRUCTURE_PROFILE !== 'false' && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>}</span>
+                <span className="text-xs font-semibold text-primary tracking-widest uppercase">OligoForge{import.meta.env.VITE_SHOW_STRUCTURE_PROFILE !== 'false' && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>}</span>
                 <span className="text-xs text-muted-foreground">/</span>
                 <h1 className="font-bold" style={{ fontSize: 'var(--font-size-headline)', fontFamily: 'var(--font-family-heading)' }}>
                   {analysis.name}

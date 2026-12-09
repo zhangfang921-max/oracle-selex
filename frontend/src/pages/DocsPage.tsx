@@ -22,7 +22,7 @@ export default function DocsPage() {
       <FadeIn>
         <div className="flex items-center gap-3 mb-2">
           <BookOpen className="w-6 h-6 text-primary" />
-          <h1 className="text-2xl font-bold">AptMiner{!IS_ORACLE_CLASSIC && <span className="ml-1 px-2 py-0.5 rounded text-xs font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} — User Guide</h1>
+          <h1 className="text-2xl font-bold">OligoForge{!IS_ORACLE_CLASSIC && <span className="ml-1 px-2 py-0.5 rounded text-xs font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} — User Guide</h1>
         </div>
         <p className="text-muted-foreground text-sm mb-8">
           Version 2.0 · <a href="https://oracle.oligocluster.com" className="text-primary hover:underline">oracle.oligocluster.com</a>
@@ -35,7 +35,7 @@ export default function DocsPage() {
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Contents</p>
           <ol className="text-sm space-y-1.5 text-muted-foreground">
             {[
-              'What is AptMiner?',
+              'What is OligoForge?',
               'Quick Start',
               'Input File Format',
               'Clustering Modes',
@@ -43,7 +43,7 @@ export default function DocsPage() {
               'Downloading & Exporting',
               'Algorithm Reference',
               'Frequently Asked Questions',
-              'Citing AptMiner',
+              'Citing OligoForge',
             ].map((item, i) => (
               <li key={i}>
                 <a href={`#${item.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')}`} className="hover:text-primary transition-colors">
@@ -55,11 +55,11 @@ export default function DocsPage() {
         </nav>
       </FadeIn>
 
-      {/* 1. What is AptMiner */}
+      {/* 1. What is OligoForge */}
       <FadeIn delay={0.1}>
-        <Section id="what-is-oracle" title="1. What is AptMiner?">
+        <Section id="what-is-oracle" title="1. What is OligoForge?">
           <p className="text-muted-foreground leading-relaxed text-sm mb-3">
-            AptMiner (<strong>O</strong>ligonucleotide <strong>R</strong>ead <strong>A</strong>nalysis &amp; <strong>C</strong>andidate <strong>L</strong>ibrary <strong>E</strong>xplorer) is a free, web-based platform for analyzing high-throughput sequencing data from SELEX (Systematic Evolution of Ligands by EXponential Enrichment) experiments. You upload your NGS reads — AptMiner returns clustered aptamer candidates with statistical validation, structural annotation, and publication-ready figures.
+            OligoForge (<strong>O</strong>ligonucleotide <strong>R</strong>ead <strong>A</strong>nalysis &amp; <strong>C</strong>andidate <strong>L</strong>ibrary <strong>E</strong>xplorer) is a free, web-based platform for analyzing high-throughput sequencing data from SELEX (Systematic Evolution of Ligands by EXponential Enrichment) experiments. You upload your NGS reads — OligoForge returns clustered aptamer candidates with statistical validation, structural annotation, and publication-ready figures.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             {[
@@ -83,7 +83,7 @@ export default function DocsPage() {
           <div className="space-y-4 text-sm">
             {[
               { step: '1', title: 'Create a new analysis', desc: 'From the home page, enter a name (e.g. "VEGF Round 1-8") and click New Analysis.' },
-              { step: '2', title: 'Upload your file', desc: 'Upload a FASTA file containing your SELEX sequences. AptMiner automatically parses read counts from the header (see Input File Format below).' },
+              { step: '2', title: 'Upload your file', desc: 'Upload a FASTA file containing your SELEX sequences. OligoForge automatically parses read counts from the header (see Input File Format below).' },
               { step: '3', title: 'Choose a clustering mode', desc: 'Select from four modes in the Analysis page. For most users, Sequence Auto-Optimal ML is the recommended starting point — it automatically selects the best algorithm and cluster number.' },
               { step: '4', title: 'Run clustering', desc: 'Click the Cluster button. The pipeline runs in your browser; results appear within seconds to minutes depending on library size.' },
               { step: '5', title: 'Explore results', desc: 'Switch between tabs: Cluster Visualization (t-SNE / UMAP / PCA maps), Evaluation (quality metrics and permutation tests), Enrichment, and Motif analysis.' },
@@ -107,7 +107,7 @@ export default function DocsPage() {
       <FadeIn delay={0.2}>
         <Section id="input-file-format" title="3. Input File Format">
           <p className="text-muted-foreground leading-relaxed text-sm mb-3">
-            AptMiner accepts plain-text FASTA or FASTQ files. Each entry should look like:
+            OligoForge accepts plain-text FASTA or FASTQ files. Each entry should look like:
           </p>
           <pre className="bg-muted/40 border border-border rounded-lg p-4 text-xs font-mono overflow-x-auto mb-3">
 {`>sequence_id-1234
@@ -116,8 +116,8 @@ CGCCGCCNNNNNNNNNNNNNNNNNNGGCGGCG
 CGCCGCCNNNNNNNNNNNNNNNNNNGGCGGCG`}
           </pre>
           <ul className="text-sm text-muted-foreground space-y-2 mb-3">
-            <li><strong>Read counts</strong> are parsed automatically from the header. AptMiner looks for the last numeric value in the header line (e.g. the <code>1234</code> in <code>&gt;seq-1234</code>). If your FASTQ file was generated by Illumina, read counts are derived from duplicate read collapsing.</li>
-            <li><strong>Primer trimming</strong> is automatic — AptMiner detects and trims constant primer regions using a consensus algorithm. You can also specify primer sequences manually in the Settings panel.</li>
+            <li><strong>Read counts</strong> are parsed automatically from the header. OligoForge looks for the last numeric value in the header line (e.g. the <code>1234</code> in <code>&gt;seq-1234</code>). If your FASTQ file was generated by Illumina, read counts are derived from duplicate read collapsing.</li>
+            <li><strong>Primer trimming</strong> is automatic — OligoForge detects and trims constant primer regions using a consensus algorithm. You can also specify primer sequences manually in the Settings panel.</li>
             <li><strong>Maximum sequences</strong>: the top 500 most abundant unique sequences (cumulative read count ≥ 2) are retained for clustering. Larger libraries are sampled to this limit.</li>
             <li><strong>RNA alphabet</strong>: T is automatically converted to U. Non-standard nucleotides are filtered.</li>
           </ul>
@@ -276,7 +276,7 @@ CGCCGCCNNNNNNNNNNNNNNNNNNGGCGGCG`}
             {[
               { q: 'My evaluation tab is blank — what happened?', a: 'This can happen with older saved analyses. Re-run clustering (click the Cluster button) to regenerate the evaluation metrics with the current pipeline version.' },
               { q: 'Why do some clusters have low silhouette scores but significant permutation P-values?', a: 'This is expected in SELEX data. Enriched libraries often contain sequence families that share core motifs but have variable flanking regions — geometrically diffuse but statistically real. Significant permutation P-values confirm the cluster is not random.' },
-              { q: 'How do I cite AptMiner?', a: 'See the Citing AptMiner section below. Use the URL https://oracle.oligocluster.com and the Zenodo DOI for the source code.' },
+              { q: 'How do I cite OligoForge?', a: 'See the Citing OligoForge section below. Use the URL https://oracle.oligocluster.com and the Zenodo DOI for the source code.' },
               { q: 'Can I analyze multiple SELEX rounds together?', a: 'Yes. Upload each round as a separate file within the same analysis. The Enrichment tab will show how cluster abundances change across rounds.' },
               { q: 'What is the maximum file size?', a: 'There is no hard limit, but only the top 500 most abundant unique sequences are used for clustering. Files with millions of reads are automatically collapsed by exact sequence match.' },
               { q: 'Is my data stored?', a: 'Uploaded sequence data is stored in the analysis database for session persistence only. No data is shared with third parties.' },
@@ -292,13 +292,13 @@ CGCCGCCNNNNNNNNNNNNNNNNNNGGCGGCG`}
 
       {/* 9. Citing */}
       <FadeIn delay={0.5}>
-        <Section id="citing-oracle" title="9. Citing AptMiner">
+        <Section id="citing-oracle" title="9. Citing OligoForge">
           <p className="text-muted-foreground leading-relaxed text-sm mb-3">
-            If AptMiner contributes to your published research, please cite:
+            If OligoForge contributes to your published research, please cite:
           </p>
           <div className="bg-muted/40 border border-border rounded-lg p-5">
             <p className="text-sm leading-relaxed mb-2" style={{ fontFamily: 'Georgia, serif' }}>
-              The AptMiner platform is freely accessible at <a href="https://oracle.oligocluster.com" className="text-primary hover:underline">https://oracle.oligocluster.com</a>. Source code and documentation are available on Zenodo (<a href="https://doi.org/10.5281/zenodo.XXXXXXX" className="text-primary hover:underline">10.5281/zenodo.XXXXXXX</a>).
+              The OligoForge platform is freely accessible at <a href="https://oracle.oligocluster.com" className="text-primary hover:underline">https://oracle.oligocluster.com</a>. Source code and documentation are available on Zenodo (<a href="https://doi.org/10.5281/zenodo.XXXXXXX" className="text-primary hover:underline">10.5281/zenodo.XXXXXXX</a>).
             </p>
             <p className="text-xs text-muted-foreground">
               For the underlying methodology, please also cite the relevant publication describing your specific use case (e.g., G4-SLSELEX-seq, Structure Profiling, etc.).
@@ -309,7 +309,7 @@ CGCCGCCNNNNNNNNNNNNNNNNNNGGCGGCG`}
 
       {/* Footer */}
       <footer className="text-center text-xs text-muted-foreground border-t border-border pt-8 mt-8">
-        AptMiner{!IS_ORACLE_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
+        OligoForge{!IS_ORACLE_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
         <br />
         City University of Hong Kong · The Hong Kong Polytechnic University · Powered by ViennaRNA
       </footer>

@@ -4,7 +4,7 @@ import App from './App.tsx'
 
 declare const __ORACLE_CLASSIC__: string | undefined
 
-// Apply AptMiner classic blue theme for k-mer-only version
+// Apply OligoForge classic blue theme for k-mer-only version
 // Use !== 'true' check — handles both 'false' and undefined
 if (__ORACLE_CLASSIC__ === 'true') {
   const r = document.documentElement.style

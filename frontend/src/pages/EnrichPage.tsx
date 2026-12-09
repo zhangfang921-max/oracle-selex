@@ -787,7 +787,7 @@ export default function EnrichPage() {
           style={{ gap: 6, fontSize: 'var(--font-size-small)' }}
         >
           <ArrowLeft size={16} />
-          Back to AptMiner+
+          Back to OligoForge+
         </button>
 
         <FadeIn>

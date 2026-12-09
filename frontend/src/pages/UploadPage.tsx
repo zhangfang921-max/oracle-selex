@@ -86,7 +86,7 @@ export default function UploadPage() {
           Upload FASTA File
         </h1>
         <p className="text-muted-foreground" style={{ marginBottom: 'var(--spacing-xl)' }}>
-          <strong>AptMiner{import.meta.env.VITE_SHOW_STRUCTURE_PROFILE !== 'false' && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>}</strong> / {analysis?.name || 'New Analysis'} — Upload your SELEX sequence file to begin analysis.
+          <strong>OligoForge{import.meta.env.VITE_SHOW_STRUCTURE_PROFILE !== 'false' && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>}</strong> / {analysis?.name || 'New Analysis'} — Upload your SELEX sequence file to begin analysis.
         </p>
       </FadeIn>
 

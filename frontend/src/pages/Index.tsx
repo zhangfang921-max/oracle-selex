@@ -18,7 +18,7 @@ export default function Index() {
   const [name, setName] = useState('')
 
   useEffect(() => {
-    document.title = IS_ORACLE_CLASSIC ? 'AptMiner — SELEX NGS Analysis' : 'AptMiner — SELEX Analysis'
+    document.title = IS_ORACLE_CLASSIC ? 'OligoForge — SELEX NGS Analysis' : 'OligoForge — SELEX Analysis'
   }, [])
   const { data: analyses, isLoading } = useAnalyses()
   const createAnalysis = useCreateAnalysis()
@@ -106,7 +106,7 @@ export default function Index() {
                   className="font-bold tracking-widest uppercase"
                   style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.2em' }}
                 >
-                  AptMiner
+                  OligoForge
                 </span>
                 {!IS_ORACLE_CLASSIC && (
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>Plus</span>
@@ -293,7 +293,7 @@ export default function Index() {
           </FadeIn>
           <Stagger stagger={0.08} className="flex flex-col" style={{ gap: 'var(--spacing-md)' }}>
             {[
-              { step: '1', title: 'Upload FASTA File', desc: 'Upload your SELEX sequence file. AptMiner parses sequences and read counts automatically.' },
+              { step: '1', title: 'Upload FASTA File', desc: 'Upload your SELEX sequence file. OligoForge parses sequences and read counts automatically.' },
               { step: '2', title: 'Cluster Sequences', desc: 'Group similar sequences by identity or RNA secondary structure similarity using k-mer feature vectors.' },
               { step: '3', title: 'Screen & Predict', desc: 'Run G4RNA Screener, motif discovery, and ViennaRNA structure prediction on cluster representatives.' },
               { step: '4', title: 'Export Results', desc: 'Download all results as a formatted Excel file with separate sheets for each analysis module.' },
@@ -381,7 +381,7 @@ export default function Index() {
         className="text-center text-xs text-muted-foreground border-t border-border"
         style={{ padding: 'var(--spacing-lg) var(--spacing-xl)' }}
       >
-        AptMiner{!IS_ORACLE_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
+        OligoForge{!IS_ORACLE_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
         &middot; {IS_ORACLE_CLASSIC ? 'K-mer Clustering · G4 Screening · Powered by ViennaRNA' : 'Structure Profile · G4 Screening · Powered by ViennaRNA'}
       </footer>
     </div>
