@@ -2,11 +2,11 @@ import {createRoot} from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 
-declare const __AptMiner_CLASSIC__: string | undefined
+declare const __ORACLE_CLASSIC__: string | undefined
 
 // Apply AptMiner classic blue theme for k-mer-only version
 // Use !== 'true' check — handles both 'false' and undefined
-if (__AptMiner_CLASSIC__ === 'true') {
+if (__ORACLE_CLASSIC__ === 'true') {
   const r = document.documentElement.style
   r.setProperty('--background', 'oklch(0.97 0.01 270)')
   r.setProperty('--foreground', 'oklch(0.15 0.02 260)')

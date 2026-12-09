@@ -1,8 +1,8 @@
 import { BookOpen } from 'lucide-react'
 import { FadeIn } from '@/components/MotionPrimitives'
 
-declare const __AptMiner_CLASSIC_TMP__: string | undefined
-const IS_AptMiner_CLASSIC = __AptMiner_CLASSIC_TMP__ === 'true'
+declare const __ORACLE_CLASSIC__: string | undefined
+const IS_ORACLE_CLASSIC = __ORACLE_CLASSIC__ === 'true'
 
 function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
@@ -22,7 +22,7 @@ export default function DocsPage() {
       <FadeIn>
         <div className="flex items-center gap-3 mb-2">
           <BookOpen className="w-6 h-6 text-primary" />
-          <h1 className="text-2xl font-bold">AptMiner{!IS_AptMiner_CLASSIC && <span className="ml-1 px-2 py-0.5 rounded text-xs font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} — User Guide</h1>
+          <h1 className="text-2xl font-bold">AptMiner{!IS_ORACLE_CLASSIC && <span className="ml-1 px-2 py-0.5 rounded text-xs font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} — User Guide</h1>
         </div>
         <p className="text-muted-foreground text-sm mb-8">
           Version 2.0 · <a href="https://oracle.oligocluster.com" className="text-primary hover:underline">oracle.oligocluster.com</a>
@@ -309,7 +309,7 @@ CGCCGCCNNNNNNNNNNNNNNNNNNGGCGGCG`}
 
       {/* Footer */}
       <footer className="text-center text-xs text-muted-foreground border-t border-border pt-8 mt-8">
-        AptMiner{!IS_AptMiner_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
+        AptMiner{!IS_ORACLE_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
         <br />
         City University of Hong Kong · The Hong Kong Polytechnic University · Powered by ViennaRNA
       </footer>

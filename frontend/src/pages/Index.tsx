@@ -6,18 +6,19 @@ import { Input } from '@/components/ui/input'
 import { FadeIn, Stagger, HoverLift } from '@/components/MotionPrimitives'
 import { useAnalyses, useCreateAnalysis, useDeleteAnalysis } from '@/hooks/use-analysis'
 import { getAuthUser, clearAuth } from '@/lib/auth'
-import { LogOut } from 'lucide-react'
+import { apiClient } from '@/lib/api-client'
+import { LogOut, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 
-declare const __AptMiner_CLASSIC_TMP__: string | undefined
-const IS_AptMiner_CLASSIC = __AptMiner_CLASSIC_TMP__ === 'true'
+declare const __ORACLE_CLASSIC__: string | undefined
+const IS_ORACLE_CLASSIC = __ORACLE_CLASSIC__ === 'true'
 
 export default function Index() {
   const navigate = useNavigate()
   const [name, setName] = useState('')
 
   useEffect(() => {
-    document.title = IS_AptMiner_CLASSIC ? 'AptMiner — SELEX NGS Analysis' : 'AptMiner — SELEX Analysis'
+    document.title = IS_ORACLE_CLASSIC ? 'AptMiner — SELEX NGS Analysis' : 'AptMiner — SELEX Analysis'
   }, [])
   const { data: analyses, isLoading } = useAnalyses()
   const createAnalysis = useCreateAnalysis()
@@ -49,6 +50,26 @@ export default function Index() {
     navigate('/login')
   }
 
+  const [showChangePw, setShowChangePw] = useState(false)
+  const [oldPw, setOldPw] = useState('')
+  const [newPw, setNewPw] = useState('')
+
+  const handleChangePw = async () => {
+    if (!oldPw || !newPw) {
+      toast.error('Enter current and new password')
+      return
+    }
+    try {
+      await apiClient.post('/auth/change-password', { oldPassword: oldPw, newPassword: newPw })
+      toast.success('Password updated')
+      setShowChangePw(false)
+      setOldPw('')
+      setNewPw('')
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to change password')
+    }
+  }
+
   const features = [
     { icon: Upload, title: 'Simple Upload', desc: 'Upload a single FASTA file with automatic read count parsing' },
     { icon: Layers, title: 'Sequence & Structure Clustering', desc: 'Group similar sequences by identity or dot-bracket structure' },
@@ -69,7 +90,7 @@ export default function Index() {
         <div
           className="absolute inset-0"
           style={{
-            background: IS_AptMiner_CLASSIC
+            background: IS_ORACLE_CLASSIC
               ? 'radial-gradient(ellipse at 30% 20%, oklch(0.55 0.20 265 / 0.25) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.55 0.18 250 / 0.12) 0%, transparent 50%)'
               : 'radial-gradient(ellipse at 30% 20%, oklch(0.55 0.22 145 / 0.30) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.55 0.18 75 / 0.15) 0%, transparent 50%)',
           }}
@@ -87,17 +108,28 @@ export default function Index() {
                 >
                   AptMiner
                 </span>
-                {!IS_AptMiner_CLASSIC && (
+                {!IS_ORACLE_CLASSIC && (
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>Plus</span>
                 )}
               </div>
               <span className="opacity-50" style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.05em' }}>
-                {IS_AptMiner_CLASSIC ? 'K-mer Sequence Clustering · G4 Screening · ViennaRNA' : 'Structure Profile · G4 Screening · ViennaRNA'}
+                {IS_ORACLE_CLASSIC ? 'K-mer Sequence Clustering · G4 Screening · ViennaRNA' : 'Structure Profile · G4 Screening · ViennaRNA'}
               </span>
               <Link to="/docs" className="flex items-center gap-1 text-xs opacity-60 hover:opacity-100 transition-opacity" style={{ fontSize: 'var(--font-size-small)' }}>
                 <BookOpen size={14} />
                 Docs
               </Link>
+              {getAuthUser() && (
+                <button
+                  type="button"
+                  onClick={() => setShowChangePw(true)}
+                  className="flex items-center gap-1 text-xs opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
+                  style={{ fontSize: 'var(--font-size-small)' }}
+                >
+                  <KeyRound size={14} />
+                  Change password
+                </button>
+              )}
               {getAuthUser() && (
                 <button
                   type="button"
@@ -110,6 +142,32 @@ export default function Index() {
                 </button>
               )}
             </div>
+
+            {showChangePw && (
+              <div
+                className="fixed inset-0 flex items-center justify-center"
+                style={{ background: 'rgba(0,0,0,0.4)', zIndex: 50 }}
+                onClick={() => setShowChangePw(false)}
+              >
+                <div
+                  className="rounded-xl border border-border bg-card shadow-lg"
+                  style={{ width: 340, padding: 'var(--spacing-lg)' }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <h3 className="font-semibold" style={{ fontSize: 'var(--font-size-body)', marginBottom: 'var(--spacing-md)' }}>
+                    Change password
+                  </h3>
+                  <div className="flex flex-col" style={{ gap: 'var(--spacing-sm)' }}>
+                    <Input type="password" placeholder="Current password" value={oldPw} onChange={(e) => setOldPw(e.target.value)} />
+                    <Input type="password" placeholder="New password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+                    <div className="flex justify-end" style={{ gap: 'var(--spacing-sm)', marginTop: 'var(--spacing-xs)' }}>
+                      <Button variant="outline" onClick={() => setShowChangePw(false)} className="cursor-pointer">Cancel</Button>
+                      <Button onClick={handleChangePw} className="cursor-pointer">Save</Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <p
               className="uppercase tracking-widest opacity-50"
@@ -133,7 +191,7 @@ export default function Index() {
               className="opacity-60 max-w-2xl"
               style={{ fontSize: 'var(--font-size-body)', lineHeight: '1.6', marginBottom: 'var(--spacing-xl)' }}
             >
-              Automated SELEX NGS data analysis with {IS_AptMiner_CLASSIC ? 'k-mer sequence clustering, motif discovery, G-quadruplex formation screening, and RNA secondary structure prediction.' : 'sequence clustering, motif discovery, G-quadruplex formation screening, RNA secondary structure prediction, and Structure Profile significance testing.'}
+              Automated SELEX NGS data analysis with {IS_ORACLE_CLASSIC ? 'k-mer sequence clustering, motif discovery, G-quadruplex formation screening, and RNA secondary structure prediction.' : 'sequence clustering, motif discovery, G-quadruplex formation screening, RNA secondary structure prediction, and Structure Profile significance testing.'}
             </p>
           </FadeIn>
 
@@ -161,7 +219,7 @@ export default function Index() {
                 <Upload className="w-5 h-5 mr-2" />
                 {createAnalysis.isPending ? 'Creating...' : 'New Analysis'}
               </Button>
-              {!IS_AptMiner_CLASSIC && (
+              {!IS_ORACLE_CLASSIC && (
               <Button
                 onClick={() => navigate('/enrich')}
                 className="bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer font-semibold"
@@ -323,8 +381,8 @@ export default function Index() {
         className="text-center text-xs text-muted-foreground border-t border-border"
         style={{ padding: 'var(--spacing-lg) var(--spacing-xl)' }}
       >
-        AptMiner{!IS_AptMiner_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
-        &middot; {IS_AptMiner_CLASSIC ? 'K-mer Clustering · G4 Screening · Powered by ViennaRNA' : 'Structure Profile · G4 Screening · Powered by ViennaRNA'}
+        AptMiner{!IS_ORACLE_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
+        &middot; {IS_ORACLE_CLASSIC ? 'K-mer Clustering · G4 Screening · Powered by ViennaRNA' : 'Structure Profile · G4 Screening · Powered by ViennaRNA'}
       </footer>
     </div>
   )

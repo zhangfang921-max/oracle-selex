@@ -47,3 +47,26 @@ authRouter.get('/me', authMiddleware, async (req: Request, res: Response) => {
   }
   res.json({ success: true, user: req.user })
 })
+
+// POST /auth/change-password — user changes own password (requires current password)
+authRouter.post('/change-password', authMiddleware, async (req: Request, res: Response) => {
+  const { oldPassword, newPassword } = req.body
+  if (!oldPassword || !newPassword) {
+    res.status(400).json({ success: false, message: 'Current and new password required' })
+    return
+  }
+  if (!req.user) {
+    res.status(401).json({ success: false, message: 'Not authenticated' })
+    return
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: req.user.userId } })
+  if (!user || !(await bcrypt.compare(oldPassword, user.passwordHash))) {
+    res.status(401).json({ success: false, message: 'Current password is incorrect' })
+    return
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 10)
+  await prisma.user.update({ where: { id: req.user.userId }, data: { passwordHash } })
+  res.json({ success: true, message: 'Password updated' })
+})
