@@ -9,6 +9,7 @@ import { errorHandler } from './middleware/errorHandler'
 import { httpLogger } from './middleware/logger'
 import { authMiddleware } from './middleware/auth'
 import { systemRouter } from './modules/system'
+import { authRouter } from './modules/auth'
 import { analysisRouter } from './modules/analysis'
 import { enrichRouter } from './modules/enrichment'
 
@@ -51,6 +52,7 @@ export const createApp = (): Application => {
 
   // API routes — apply rate limiting to analysis and enrich endpoints
   app.use(env.API_PREFIX, systemRouter)
+  app.use(`${env.API_PREFIX}/auth`, authRouter)
   app.use(`${env.API_PREFIX}/analysis`, apiLimiter, authMiddleware, analysisRouter)
   app.use(`${env.API_PREFIX}/enrich`, apiLimiter, authMiddleware, enrichRouter)
 

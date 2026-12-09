@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FadeIn, Stagger, HoverLift } from '@/components/MotionPrimitives'
 import { useAnalyses, useCreateAnalysis, useDeleteAnalysis } from '@/hooks/use-analysis'
+import { getAuthUser, clearAuth } from '@/lib/auth'
+import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 
 declare const __ORACLE_CLASSIC__: string | undefined
@@ -40,6 +42,11 @@ export default function Index() {
     } catch {
       toast.error('Failed to delete')
     }
+  }
+
+  const handleLogout = () => {
+    clearAuth()
+    navigate('/login')
   }
 
   const features = [
@@ -91,6 +98,17 @@ export default function Index() {
                 <BookOpen size={14} />
                 Docs
               </Link>
+              {getAuthUser() && (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex items-center gap-1 text-xs opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
+                  style={{ fontSize: 'var(--font-size-small)' }}
+                >
+                  <LogOut size={14} />
+                  {getAuthUser()?.username} · Sign out
+                </button>
+              )}
             </div>
 
             <p

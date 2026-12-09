@@ -51,7 +51,10 @@ export const analysisRouter = Router()
 analysisRouter.post('/create', async (req: Request, res: Response) => {
   const { name } = req.body
   const analysis = await prisma.analysis.create({
-    data: { name: name || `Analysis ${new Date().toISOString().slice(0, 10)}` },
+    data: {
+      name: name || `Analysis ${new Date().toISOString().slice(0, 10)}`,
+      ownerId: req.user?.userId ?? null,
+    },
   })
   res.json({ success: true, data: analysis })
 })
@@ -176,8 +179,9 @@ analysisRouter.post('/upload', upload.single('file'), handleMulterError, async (
 })
 
 // List all analyses
-analysisRouter.post('/list', async (_req: Request, res: Response) => {
+analysisRouter.post('/list', async (req: Request, res: Response) => {
   const analyses = await prisma.analysis.findMany({
+    where: !req.user || req.user.role === 'admin' ? {} : { ownerId: req.user.userId },
     include: {
       rounds: {
         orderBy: { roundNumber: 'asc' },
@@ -208,6 +212,10 @@ analysisRouter.post('/detail', async (req: Request, res: Response) => {
   })
   if (!analysis) {
     res.status(404).json({ success: false, message: 'Analysis not found' })
+    return
+  }
+  if (req.user && req.user.role !== 'admin' && analysis.ownerId !== req.user.userId) {
+    res.status(403).json({ success: false, message: 'Forbidden' })
     return
   }
   res.json({ success: true, data: analysis })
@@ -460,6 +468,15 @@ analysisRouter.post('/cluster', async (req: Request, res: Response) => {
 // Delete analysis
 analysisRouter.post('/delete', async (req: Request, res: Response) => {
   const { analysisId } = req.body
+  const analysis = await prisma.analysis.findUnique({ where: { id: analysisId } })
+  if (!analysis) {
+    res.status(404).json({ success: false, message: 'Analysis not found' })
+    return
+  }
+  if (req.user && req.user.role !== 'admin' && analysis.ownerId !== req.user.userId) {
+    res.status(403).json({ success: false, message: 'Forbidden' })
+    return
+  }
   await prisma.analysis.delete({ where: { id: analysisId } })
   res.json({ success: true })
 })

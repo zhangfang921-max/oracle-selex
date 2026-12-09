@@ -15,6 +15,7 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.string().transform(Number).default('900000'),
   RATE_LIMIT_MAX_REQUESTS: z.string().transform(Number).default('100'),
   ACCESS_TOKEN: z.string().optional(),
+  JWT_SECRET: z.string().optional(),
 })
 
 const parseEnv = () => {

@@ -1,0 +1,49 @@
+import { Router, Request, Response } from 'express'
+import bcrypt from 'bcryptjs'
+import jwt from 'jsonwebtoken'
+import { prisma } from '../config/database'
+import { env } from '../config/env'
+import { authMiddleware } from '../middleware/auth'
+
+export const authRouter = Router()
+
+// POST /auth/login
+authRouter.post('/login', async (req: Request, res: Response) => {
+  const { username, password } = req.body
+  if (!username || !password) {
+    res.status(400).json({ success: false, message: 'Username and password required' })
+    return
+  }
+
+  const user = await prisma.user.findUnique({ where: { username } })
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    res.status(401).json({ success: false, message: 'Invalid credentials' })
+    return
+  }
+
+  if (!env.JWT_SECRET) {
+    res.status(500).json({ success: false, message: 'JWT_SECRET not configured' })
+    return
+  }
+
+  const token = jwt.sign(
+    { userId: user.id, username: user.username, role: user.role },
+    env.JWT_SECRET,
+    { expiresIn: '7d' },
+  )
+
+  res.json({
+    success: true,
+    token,
+    user: { id: user.id, username: user.username, email: user.email, role: user.role },
+  })
+})
+
+// GET /auth/me — returns the authenticated user
+authRouter.get('/me', authMiddleware, async (req: Request, res: Response) => {
+  if (!req.user) {
+    res.status(401).json({ success: false, message: 'Not authenticated' })
+    return
+  }
+  res.json({ success: true, user: req.user })
+})
