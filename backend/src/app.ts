@@ -7,6 +7,7 @@ import path from 'path'
 import { env } from './config/env'
 import { errorHandler } from './middleware/errorHandler'
 import { httpLogger } from './middleware/logger'
+import { authMiddleware } from './middleware/auth'
 import { systemRouter } from './modules/system'
 import { analysisRouter } from './modules/analysis'
 import { enrichRouter } from './modules/enrichment'
@@ -50,8 +51,8 @@ export const createApp = (): Application => {
 
   // API routes — apply rate limiting to analysis and enrich endpoints
   app.use(env.API_PREFIX, systemRouter)
-  app.use(`${env.API_PREFIX}/analysis`, apiLimiter, analysisRouter)
-  app.use(`${env.API_PREFIX}/enrich`, apiLimiter, enrichRouter)
+  app.use(`${env.API_PREFIX}/analysis`, apiLimiter, authMiddleware, analysisRouter)
+  app.use(`${env.API_PREFIX}/enrich`, apiLimiter, authMiddleware, enrichRouter)
 
   // Serve React frontend (production build)
   app.use(express.static(path.resolve(__dirname, '../../frontend/dist')))

@@ -14,6 +14,7 @@ const envSchema = z.object({
   ).default('*'),
   RATE_LIMIT_WINDOW_MS: z.string().transform(Number).default('900000'),
   RATE_LIMIT_MAX_REQUESTS: z.string().transform(Number).default('100'),
+  ACCESS_TOKEN: z.string().optional(),
 })
 
 const parseEnv = () => {
