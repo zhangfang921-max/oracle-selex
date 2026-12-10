@@ -92,7 +92,7 @@ export default function Index() {
           style={{
             background: IS_ORACLE_CLASSIC
               ? 'radial-gradient(ellipse at 30% 20%, oklch(0.55 0.20 265 / 0.25) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.55 0.18 250 / 0.12) 0%, transparent 50%)'
-              : 'radial-gradient(ellipse at 30% 20%, oklch(0.55 0.22 145 / 0.30) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.55 0.18 75 / 0.15) 0%, transparent 50%)',
+              : 'radial-gradient(ellipse at 30% 20%, oklch(0.72 0.13 185 / 0.30) 0%, transparent 50%), radial-gradient(ellipse at 70% 80%, oklch(0.52 0.27 295 / 0.20) 0%, transparent 50%)',
           }}
         />
 
@@ -166,11 +166,14 @@ export default function Index() {
               </div>
             )}
 
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 'var(--spacing-md)' }}>
+              <img src="/favicon-512x512.png" alt="OligoForge" style={{ width: 84, height: 84, borderRadius: 18 }} />
+            </div>
             <p
               className="uppercase tracking-widest opacity-50"
               style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.15em', marginBottom: 'var(--spacing-xs)' }}
             >
-              Computational Biology Tools
+              Aptamer Discovery &amp; Oligonucleotide Analysis Platform
             </p>
             <h1
               className="font-bold"
