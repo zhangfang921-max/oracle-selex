@@ -631,6 +631,18 @@ export default function AnalysisPage() {
             </div>
           </div>
           <div className="flex items-center" style={{ gap: 'var(--spacing-sm)' }}>
+            <div className="flex items-center" style={{ gap: 6 }}>
+              <span className="text-xs text-muted-foreground whitespace-nowrap">Nucleic acid</span>
+              <select
+                value={dnaMode ? 'dna' : 'rna'}
+                onChange={(e) => setDnaMode(e.target.value === 'dna')}
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs cursor-pointer"
+                title="Nucleic acid type used for folding and structure prediction"
+              >
+                <option value="rna">RNA</option>
+                <option value="dna">DNA</option>
+              </select>
+            </div>
             <Button
               variant="outline"
               size="sm"
