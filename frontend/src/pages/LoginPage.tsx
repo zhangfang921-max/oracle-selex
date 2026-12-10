@@ -44,8 +44,8 @@ export default function LoginPage() {
           className="rounded-xl border border-border bg-card shadow-sm"
           style={{ width: 360, padding: 'var(--spacing-2xl)' }}
         >
-          <div className="flex items-center gap-2" style={{ marginBottom: 'var(--spacing-lg)' }}>
-            <Dna className="w-6 h-6 text-primary" />
+          <div className="flex flex-col items-center" style={{ marginBottom: 'var(--spacing-lg)' }}>
+            <img src="/favicon-192x192.png" alt="OligoForge" style={{ width: 64, height: 64, borderRadius: 14, marginBottom: 'var(--spacing-sm)' }} />
             <span
               className="font-bold tracking-widest uppercase"
               style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.2em' }}
@@ -57,7 +57,13 @@ export default function LoginPage() {
             {mode === 'login' ? 'Sign in' : 'Create account'}
           </h1>
           <p
-            className="text-muted-foreground"
+            className="text-muted-foreground text-center"
+            style={{ fontSize: 'var(--font-size-small)', marginBottom: 'var(--spacing-xs)' }}
+          >
+            Aptamer Discovery &amp; Oligonucleotide Analysis
+          </p>
+          <p
+            className="text-muted-foreground text-center"
             style={{ fontSize: 'var(--font-size-small)', marginBottom: 'var(--spacing-lg)' }}
           >
             {mode === 'login' ? 'Sign in to your account.' : 'Register with your email.'}
