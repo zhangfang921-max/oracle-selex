@@ -25,6 +25,11 @@ export default function Index() {
   const deleteAnalysis = useDeleteAnalysis()
 
   const handleCreate = async () => {
+    if (!getAuthUser()) {
+      toast.info('Sign in to start an analysis')
+      navigate('/login')
+      return
+    }
     try {
       const analysis = await createAnalysis.mutateAsync(name || `Analysis ${new Date().toLocaleDateString()}`)
       toast.success('Analysis created')
@@ -221,7 +226,14 @@ export default function Index() {
               </Button>
               {!IS_ORACLE_CLASSIC && (
               <Button
-                onClick={() => navigate('/enrich')}
+                onClick={() => {
+                  if (!getAuthUser()) {
+                    toast.info('Sign in to use enrichment')
+                    navigate('/login')
+                    return
+                  }
+                  navigate('/enrich')
+                }}
                 className="bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer font-semibold"
                 size="lg"
                 style={{ padding: 'var(--spacing-sm) var(--spacing-lg)' }}

@@ -37,7 +37,7 @@ function App() {
         <BrowserRouter>
           <ErrorBoundary>
           <AnimatedRoutes>
-            <Route path="/" data-genie-title="Home" data-genie-key="Home" element={<RequireAuth><PageTransition transition="slide-up"><Index /></PageTransition></RequireAuth>} />
+            <Route path="/" data-genie-title="Home" data-genie-key="Home" element={<PageTransition transition="slide-up"><Index /></PageTransition>} />
             <Route path="/upload/:analysisId" data-genie-title="Upload" data-genie-key="Upload" element={<RequireAuth><PageTransition transition="slide-up"><UploadPage /></PageTransition></RequireAuth>} />
             <Route path="/analysis/:analysisId" data-genie-title="Analysis" data-genie-key="Analysis" element={<RequireAuth><PageTransition transition="fade"><AnalysisPage /></PageTransition></RequireAuth>} />
             <Route path="/enrich" data-genie-title="Enrichment" data-genie-key="Enrichment" element={<RequireAuth><PageTransition transition="slide-up"><EnrichPage /></PageTransition></RequireAuth>} />
