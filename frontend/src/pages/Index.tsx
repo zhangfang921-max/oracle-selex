@@ -101,7 +101,7 @@ export default function Index() {
             {/* Glass header bar */}
             <div className="flex items-center justify-between" style={{ marginBottom: 'var(--spacing-lg)', paddingBottom: 'var(--spacing-sm)', borderBottom: '1px solid rgba(255,255,255,0.2)' }}>
               <div className="flex items-center" style={{ gap: 'var(--spacing-sm)' }}>
-                <Dna className="w-6 h-6 opacity-70" />
+                <img src="/favicon-32x32.png" alt="OligoForge" style={{ width: 24, height: 24, borderRadius: 5 }} />
                 <span
                   className="font-bold tracking-widest uppercase"
                   style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.2em' }}
