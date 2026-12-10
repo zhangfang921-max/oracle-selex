@@ -38,17 +38,24 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center" style={{ padding: 'var(--spacing-xl)' }}>
+    <div
+      className="min-h-screen flex items-center justify-center"
+      style={{
+        padding: 'var(--spacing-xl)',
+        background:
+          'radial-gradient(ellipse at 30% 20%, oklch(0.72 0.13 185 / 0.25) 0%, transparent 55%), radial-gradient(ellipse at 70% 80%, oklch(0.52 0.27 295 / 0.25) 0%, transparent 55%), var(--hero)',
+      }}
+    >
       <FadeIn>
         <div
-          className="rounded-xl border border-border bg-card shadow-sm"
-          style={{ width: 360, padding: 'var(--spacing-2xl)' }}
+          className="rounded-xl border shadow-xl"
+          style={{ width: 360, padding: 'var(--spacing-2xl)', background: 'var(--card)', borderColor: 'rgba(255,255,255,0.12)' }}
         >
           <div className="flex flex-col items-center" style={{ marginBottom: 'var(--spacing-lg)' }}>
             <img src="/favicon-192x192.png" alt="OligoForge" style={{ width: 64, height: 64, borderRadius: 14, marginBottom: 'var(--spacing-sm)' }} />
             <span
-              className="font-bold tracking-widest"
-              style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.2em' }}
+              className="font-semibold tracking-tight"
+              style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.02em' }}
             >
               OligoForge
             </span>

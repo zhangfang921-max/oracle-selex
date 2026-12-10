@@ -103,8 +103,8 @@ export default function Index() {
               <div className="flex items-center" style={{ gap: 'var(--spacing-sm)' }}>
                 <img src="/favicon-32x32.png" alt="OligoForge" style={{ width: 24, height: 24, borderRadius: 5 }} />
                 <span
-                  className="font-bold tracking-widest"
-                  style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.2em' }}
+                  className="font-semibold tracking-tight"
+                  style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.02em' }}
                 >
                   OligoForge
                 </span>
