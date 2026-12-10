@@ -108,9 +108,6 @@ export default function Index() {
                 >
                   OligoForge
                 </span>
-                {!IS_ORACLE_CLASSIC && (
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>Plus</span>
-                )}
               </div>
               <span className="opacity-50" style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.05em' }}>
                 {IS_ORACLE_CLASSIC ? 'K-mer Sequence Clustering · G4 Screening · ViennaRNA' : 'Structure Profile · G4 Screening · ViennaRNA'}
@@ -381,7 +378,7 @@ export default function Index() {
         className="text-center text-xs text-muted-foreground border-t border-border"
         style={{ padding: 'var(--spacing-lg) var(--spacing-xl)' }}
       >
-        OligoForge{!IS_ORACLE_CLASSIC && <span className="ml-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold" style={{background:'var(--accent)', color:'var(--accent-foreground)'}}>PLUS</span>} &mdash; Oligonucleotide Read Analysis &amp; Candidate Library Explorer
+        OligoForge &mdash; Nucleic-Acid Analysis &amp; Aptamer Discovery Platform
         &middot; {IS_ORACLE_CLASSIC ? 'K-mer Clustering · G4 Screening · Powered by ViennaRNA' : 'Structure Profile · G4 Screening · Powered by ViennaRNA'}
       </footer>
     </div>
