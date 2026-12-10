@@ -47,18 +47,18 @@ export default function LoginPage() {
           <div className="flex flex-col items-center" style={{ marginBottom: 'var(--spacing-lg)' }}>
             <img src="/favicon-192x192.png" alt="OligoForge" style={{ width: 64, height: 64, borderRadius: 14, marginBottom: 'var(--spacing-sm)' }} />
             <span
-              className="font-bold tracking-widest uppercase"
+              className="font-bold tracking-widest"
               style={{ fontSize: 'var(--font-size-small)', letterSpacing: '0.2em' }}
             >
               OligoForge
             </span>
           </div>
-          <h1 className="font-semibold" style={{ fontSize: 'var(--font-size-large)', marginBottom: 'var(--spacing-sm)' }}>
-            {mode === 'login' ? 'Sign in' : 'Create account'}
+          <h1 className="font-semibold text-center" style={{ fontSize: 'var(--font-size-large)', marginBottom: 'var(--spacing-sm)' }}>
+            {mode === 'login' ? 'Welcome to OligoForge' : 'Create your account'}
           </h1>
           <p
             className="text-muted-foreground text-center"
-            style={{ fontSize: 'var(--font-size-small)', marginBottom: 'var(--spacing-xs)' }}
+            style={{ fontSize: 'var(--font-size-small)', marginBottom: 'var(--spacing-xs)', whiteSpace: 'nowrap' }}
           >
             Aptamer Discovery &amp; Oligonucleotide Analysis
           </p>
