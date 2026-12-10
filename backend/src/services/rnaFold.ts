@@ -31,7 +31,8 @@ export interface RNAFoldResult {
  */
 export async function predictStructureBatch(
   sequences: string[],
-  gquad: boolean = true
+  gquad: boolean = true,
+  dna: boolean = false
 ): Promise<RNAFoldResult[]> {
   // Try ViennaRNA service with up to 3 retries (service may still be starting)
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -39,7 +40,7 @@ export async function predictStructureBatch(
       const resp = await fetch('http://localhost:4001/fold', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sequences, gquad }),
+        body: JSON.stringify({ sequences, gquad, dna }),
         signal: AbortSignal.timeout(120000),
       })
 

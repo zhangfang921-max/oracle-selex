@@ -38,7 +38,8 @@ class RNAFoldHandler(BaseHTTPRequestHandler):
                     results = [fold_sequence_delta(seq, dna) for seq in sequences]
                 else:
                     gquad = data.get('gquad', True)
-                    results = [fold_sequence(seq, gquad) for seq in sequences]
+                    dna = data.get('dna', False)
+                    results = [fold_sequence(seq, gquad, dna) for seq in sequences]
 
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
@@ -63,7 +64,7 @@ class RNAFoldHandler(BaseHTTPRequestHandler):
         pass
 
 
-def fold_sequence(sequence: str, gquad: bool = True) -> dict:
+def fold_sequence(sequence: str, gquad: bool = True, dna: bool = False) -> dict:
     """Fold a single RNA sequence using ViennaRNA with optional G-Quadruplex."""
     # Clean sequence: uppercase, T->U
     seq = sequence.upper().replace('T', 'U')
@@ -86,6 +87,10 @@ def fold_sequence(sequence: str, gquad: bool = True) -> dict:
         seq = seq[:10000]
 
     # Set model details
+    if dna:
+        RNA.params_load_DNA_Mathews2004()
+    else:
+        RNA.params_load_RNA_Turner2004()
     md = RNA.md()
     md.gquad = 1 if gquad else 0
 

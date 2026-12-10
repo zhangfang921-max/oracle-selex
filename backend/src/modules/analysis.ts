@@ -341,7 +341,7 @@ analysisRouter.post('/export', async (req: Request, res: Response) => {
 
 // Cluster sequences
 analysisRouter.post('/cluster', async (req: Request, res: Response) => {
-  const { enrichmentData, identityThreshold = 0.7, clusterMode = 'sequence', optimalClusterIds } = req.body
+  const { enrichmentData, identityThreshold = 0.7, clusterMode = 'sequence', optimalClusterIds, dna = false } = req.body
 
   if (!enrichmentData || !Array.isArray(enrichmentData) || enrichmentData.length === 0) {
     res.status(400).json({ success: false, message: 'Sequence data required for clustering' })
@@ -387,7 +387,7 @@ analysisRouter.post('/cluster', async (req: Request, res: Response) => {
   } else if (clusterMode === 'structure') {
     // Structure-based clustering: predict dot-bracket for all sequences, then cluster
     const sequences = enrichmentData.map((e: any) => e.sequence)
-    const structures = await predictStructureBatch(sequences, true)
+    const structures = await predictStructureBatch(sequences, true, dna)
     const dotBrackets = structures.map((s) => s.dotBracket)
     clusters = clusterByStructure(enrichmentData, dotBrackets, identityThreshold)
   } else {
@@ -428,8 +428,8 @@ analysisRouter.post('/cluster', async (req: Request, res: Response) => {
   let rnaWithoutG4: Awaited<ReturnType<typeof predictStructureBatch>> = []
   try {
     ;[rnaWithG4, rnaWithoutG4] = await Promise.all([
-      predictStructureBatch(rnaRepSequences, true),
-      predictStructureBatch(rnaRepSequences, false),
+      predictStructureBatch(rnaRepSequences, true, dna),
+      predictStructureBatch(rnaRepSequences, false, dna),
     ])
   } catch (err) {
     console.warn('RNA fold during clustering failed:', (err as Error).message)
