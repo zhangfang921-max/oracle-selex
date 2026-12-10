@@ -103,17 +103,20 @@ export function useCluster() {
       identityThreshold,
       clusterMode,
       optimalClusterIds,
+      dna,
     }: {
       enrichmentData: EnrichmentEntry[]
       identityThreshold?: number
       clusterMode?: 'sequence' | 'structure'
       optimalClusterIds?: number[]
+      dna?: boolean
     }) => {
       const { data } = await apiClient.post('/analysis/cluster', {
         enrichmentData,
         identityThreshold,
         clusterMode,
         optimalClusterIds,
+        dna,
       })
       return data.data as SequenceCluster[]
     },

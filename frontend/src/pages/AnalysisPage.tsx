@@ -100,6 +100,7 @@ export default function AnalysisPage() {
   const [minReadCount, setMinReadCount] = useState(2)
   const [topN, setTopN] = useState(500)
   const [clusterMode, setClusterMode] = useState<'sequence' | 'structure' | 'auto-optimal' | 'profile'>('auto-optimal')
+  const [dnaMode, setDnaMode] = useState(false)
   const [identityThreshold, setIdentityThreshold] = useState(0.7)
   const [optimalMethod, setOptimalMethod] = useState<'auto' | 'hierarchical' | 'dbscan' | 'hdbscan' | 'kmeans' | 'gmm' | 'spectral'>('auto')
   const [primerMode, setPrimerMode] = useState<'auto' | 'manual'>('auto')
@@ -457,6 +458,7 @@ export default function AnalysisPage() {
           enrichmentData: entries,
           identityThreshold,
           clusterMode,
+          dna: dnaMode,
         })
 
         steps = updateStep(steps, 1, { status: 'done', detail: `${result.length} clusters formed` })
@@ -834,6 +836,24 @@ export default function AnalysisPage() {
                         {clusterMode === 'profile' && 'Structure Profile — 48-dim structure profile vectors + ML'}
                       </span>
                     </div>
+                    {(clusterMode === 'structure' || clusterMode === 'profile') && (
+                      <div className="flex flex-col" style={{ gap: 4 }}>
+                        <div className="flex items-center" style={{ gap: 6 }}>
+                          <label className="text-xs text-muted-foreground whitespace-nowrap">Parameters</label>
+                          <select
+                            value={dnaMode ? 'dna' : 'rna'}
+                            onChange={(e) => setDnaMode(e.target.value === 'dna')}
+                            className="h-8 rounded-md border border-input bg-background px-2 text-xs cursor-pointer"
+                          >
+                            <option value="rna">RNA (Turner 2004)</option>
+                            <option value="dna">DNA (Mathews 2004)</option>
+                          </select>
+                        </div>
+                        <span className="text-[10px] text-muted-foreground" style={{ maxWidth: 220 }}>
+                          {dnaMode ? 'DNA energy parameters for folding' : 'RNA energy parameters for folding'}
+                        </span>
+                      </div>
+                    )}
                     {clusterMode === 'auto-optimal' && (
                       <div className="flex flex-col" style={{ gap: 4 }}>
                         <div className="flex items-center" style={{ gap: 6 }}>
