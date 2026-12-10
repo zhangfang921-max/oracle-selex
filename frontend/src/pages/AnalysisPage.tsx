@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useMemo, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -101,6 +101,9 @@ export default function AnalysisPage() {
   const [topN, setTopN] = useState(500)
   const [clusterMode, setClusterMode] = useState<'sequence' | 'structure' | 'auto-optimal' | 'profile'>('auto-optimal')
   const [dnaMode, setDnaMode] = useState(false)
+  useEffect(() => {
+    if (analysis) setDnaMode(!!analysis.dna)
+  }, [analysis])
   const [identityThreshold, setIdentityThreshold] = useState(0.7)
   const [optimalMethod, setOptimalMethod] = useState<'auto' | 'hierarchical' | 'dbscan' | 'hdbscan' | 'kmeans' | 'gmm' | 'spectral'>('auto')
   const [primerMode, setPrimerMode] = useState<'auto' | 'manual'>('auto')

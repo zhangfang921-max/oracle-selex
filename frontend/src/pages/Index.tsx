@@ -16,6 +16,7 @@ const IS_ORACLE_CLASSIC = __ORACLE_CLASSIC__ === 'true'
 export default function Index() {
   const navigate = useNavigate()
   const [name, setName] = useState('')
+  const [dnaMode, setDnaMode] = useState(false)
 
   useEffect(() => {
     document.title = IS_ORACLE_CLASSIC ? 'OligoForge — SELEX NGS Analysis' : 'OligoForge — SELEX Analysis'
@@ -31,7 +32,7 @@ export default function Index() {
       return
     }
     try {
-      const analysis = await createAnalysis.mutateAsync(name || `Analysis ${new Date().toLocaleDateString()}`)
+      const analysis = await createAnalysis.mutateAsync({ name: name || `Analysis ${new Date().toLocaleDateString()}`, dna: dnaMode })
       toast.success('Analysis created')
       navigate(`/upload/${analysis.id}`)
     } catch {
@@ -213,6 +214,19 @@ export default function Index() {
                   className="bg-hero-foreground/10 border-hero-foreground/20 text-hero-foreground placeholder:text-hero-foreground/40"
                   onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
                 />
+              </div>
+              <div>
+                <label className="text-sm font-medium opacity-70 block" style={{ marginBottom: '4px', fontSize: 'var(--font-size-small)' }}>
+                  Nucleic Acid
+                </label>
+                <select
+                  value={dnaMode ? 'dna' : 'rna'}
+                  onChange={(e) => setDnaMode(e.target.value === 'dna')}
+                  className="h-10 rounded-md border border-hero-foreground/20 bg-hero-foreground/10 text-hero-foreground px-2 text-sm cursor-pointer"
+                >
+                  <option value="rna">RNA</option>
+                  <option value="dna">DNA</option>
+                </select>
               </div>
               <Button
                 onClick={handleCreate}

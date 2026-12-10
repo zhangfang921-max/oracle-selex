@@ -49,10 +49,11 @@ export const analysisRouter = Router()
 
 // Create a new analysis
 analysisRouter.post('/create', async (req: Request, res: Response) => {
-  const { name } = req.body
+  const { name, dna = false } = req.body
   const analysis = await prisma.analysis.create({
     data: {
       name: name || `Analysis ${new Date().toISOString().slice(0, 10)}`,
+      dna: !!dna,
       ownerId: req.user?.userId ?? null,
     },
   })

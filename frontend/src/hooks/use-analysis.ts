@@ -29,8 +29,8 @@ export function useAnalysisDetail(analysisId: string | null) {
 export function useCreateAnalysis() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (name: string) => {
-      const { data } = await apiClient.post('/analysis/create', { name })
+    mutationFn: async ({ name, dna }: { name: string; dna?: boolean }) => {
+      const { data } = await apiClient.post('/analysis/create', { name, dna })
       return data.data as Analysis
     },
     onSuccess: () => {

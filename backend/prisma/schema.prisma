@@ -20,6 +20,7 @@ model User {
 model Analysis {
   id        String   @id @default(cuid())
   name      String
+  dna       Boolean  @default(false)
   status    String   @default("pending") // pending, processing, completed, failed
   ownerId   String?
   owner     User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)

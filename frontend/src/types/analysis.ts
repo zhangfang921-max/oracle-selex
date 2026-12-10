@@ -1,6 +1,7 @@
 export interface Analysis {
   id: string
   name: string
+  dna: boolean
   status: string
   createdAt: string
   updatedAt: string
