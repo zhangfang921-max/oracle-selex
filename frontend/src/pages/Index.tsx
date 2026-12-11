@@ -223,9 +223,10 @@ export default function Index() {
                   value={dnaMode ? 'dna' : 'rna'}
                   onChange={(e) => setDnaMode(e.target.value === 'dna')}
                   className="h-10 rounded-md border border-hero-foreground/20 bg-hero-foreground/10 text-hero-foreground px-2 text-sm cursor-pointer"
+                  style={{ colorScheme: 'dark' }}
                 >
-                  <option value="rna">RNA</option>
-                  <option value="dna">DNA</option>
+                  <option value="rna" style={{ background: '#1E1830', color: '#E5E7EB' }}>RNA</option>
+                  <option value="dna" style={{ background: '#1E1830', color: '#E5E7EB' }}>DNA</option>
                 </select>
               </div>
               <Button
