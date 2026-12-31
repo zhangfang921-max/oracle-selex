@@ -61,7 +61,10 @@ If you use ORACLE in your research, please cite:
 
 > Zhang, F. et al. ORACLE: A web platform for SELEX NGS data analysis with automated aptamer clustering and structural annotation. *In preparation* (2026).
 
-A Zenodo DOI will be available upon publication.
+A versioned archive of this repository is published on Zenodo under the MIT License
+(DOI: 10.5281/zenodo.25827746). Note: the earlier v3.4 archive
+(DOI: 10.5281/zenodo.21846311) contained third-party GPL-3.0 material and is
+superseded by this release.
 
 ## Deployment notes
 
